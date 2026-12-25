@@ -1,0 +1,5 @@
+# Overlay on hub.yaml or controller.yaml. Use a different class per identity.
+controllerTLSSecret: ""
+controllerPKI:
+  mode: csi
+  secretProviderClass: gantry-dev-0-tls

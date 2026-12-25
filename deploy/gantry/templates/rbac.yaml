@@ -1,0 +1,99 @@
+{{- if eq .Values.mode "controller" }}
+{{- $namespaces := dict }}
+{{- $targets := dict }}
+{{- range $app := .Values.config.applications }}
+{{- $ns := required "each application needs a namespace" $app.namespace }}
+{{- if eq $ns $.Release.Namespace }}{{ fail "applications must use a separate namespace" }}{{ end }}
+{{- $_ := set $namespaces $ns true }}
+{{- if $app.scaleTarget }}
+{{- $_ := set $targets $ns (append (get $targets $ns | default list) $app.scaleTarget) }}
+{{- end }}
+{{- end }}
+{{- range $ns, $_ := $namespaces }}
+{{- $name := printf "%s-%s" $.Release.Name ($.Release.Namespace | sha256sum | trunc 8) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: {{ $name }}, namespace: {{ $ns | quote }} }
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps", "services"]
+    verbs: ["get", "create", "patch"]
+  {{- with get $targets $ns }}
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["list", "watch"]
+  - apiGroups: ["gantry.dev"]
+    resources: ["rolloutscales"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["gantry.dev"]
+    resources: ["rolloutscales/status"]
+    resourceNames: {{ . | sortAlpha | toJson }}
+    verbs: ["update"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["list", "watch"]
+  {{- end }}
+  {{- if $.Values.config.prometheus }}
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["list"]
+  {{- end }}
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "create", "patch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "create", "patch"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "create", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: {{ $name }}, namespace: {{ $ns | quote }} }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $name }} }
+subjects:
+  - { kind: ServiceAccount, name: {{ $.Release.Name }}, namespace: {{ $.Release.Namespace }} }
+{{- end }}
+{{- if eq .Values.controllerPKI.mode "managed" }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: {{ .Release.Name }}-identity, namespace: {{ .Release.Namespace }} }
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ .Values.controllerTLSSecret | quote }}]
+    verbs: ["get", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: {{ .Release.Name }}-identity, namespace: {{ .Release.Namespace }} }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ .Release.Name }}-identity }
+subjects:
+  - { kind: ServiceAccount, name: {{ .Release.Name }}, namespace: {{ .Release.Namespace }} }
+{{- end }}
+{{- end }}
+{{- $hub := eq .Values.mode "hub" }}
+{{- if and (or .Values.candidates (include "gantry.published" .)) (or $hub (not .Values.previewOnly)) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: {{ .Release.Name }}-upgrade, namespace: {{ .Release.Namespace }} }
+rules:
+  - apiGroups: ["apps"]
+    resources: [{{ ternary "statefulsets" "deployments" $hub | quote }}]
+    resourceNames: [{{ .Release.Name | quote }}]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: {{ .Release.Name }}-upgrade, namespace: {{ .Release.Namespace }} }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ .Release.Name }}-upgrade }
+subjects:
+  - { kind: ServiceAccount, name: {{ .Release.Name }}, namespace: {{ .Release.Namespace }} }
+{{- end }}

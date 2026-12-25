@@ -1,0 +1,38 @@
+{{- if .Values.workload.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: tracker
+          image: {{ .Values.workload.image | quote }}
+          {{- if .Values.workload.httpCheck }}
+          readinessProbe:
+            httpGet: { path: /readyz, port: 8080 }
+            periodSeconds: 2
+          {{- end }}
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          env:
+            - name: DELIVERY_MODE
+              value: {{ .Values.environment | quote }}
+            {{- if or .Values.workload.pinPort (semverCompare "<0.3.0-0" .Values.global.gantry.controllerVersion) }}
+            - name: SERVER_PORT
+              value: '8080'
+            {{- end }}
+{{- end }}

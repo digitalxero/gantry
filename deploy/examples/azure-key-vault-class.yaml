@@ -1,0 +1,33 @@
+# Kubernetes object, separate from the Helm values. Substitute the vault,
+# tenant and managed identity IDs. Use a distinct identity for each workload.
+# CSI can leave files owned by root:root even with fsGroup. Restrict this
+# read-only mount to the Gantry container. See docs/controller-pki.md.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: gantry-dev-0-tls
+  namespace: gantry-system
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: "<managed-identity-client-id>"
+    keyvaultName: "<vault-name>"
+    tenantId: "<tenant-id>"
+    objects: |
+      array:
+        - |
+          objectName: gantry-dev-0-chain
+          objectType: secret
+          objectAlias: tls.crt
+          filePermission: "0444"
+        - |
+          objectName: gantry-dev-0-private-key
+          objectType: secret
+          objectAlias: tls.key
+          filePermission: "0444"
+        - |
+          objectName: gantry-hub-trust
+          objectType: secret
+          objectAlias: ca.crt
+          filePermission: "0444"

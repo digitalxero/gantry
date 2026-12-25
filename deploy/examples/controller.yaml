@@ -1,0 +1,23 @@
+mode: controller
+image: registry.example.org/gantry@sha256:1111111111111111111111111111111111111111111111111111111111111111
+credentialsSecret: gantry-dev-0
+controllerTLSSecret: gantry-dev-0-identity
+controllerTrustDomain: fleet.example.org
+config:
+  cluster: dev-0
+  hubURL: https://controllers.example.org:8443
+  tokenEnv: GANTRY_DEV_0
+  applications:
+    tracking:
+      repository: shipping/parcel-tracker
+      ref: refs/heads/main
+      url: https://example.org/shipping/parcel-tracker.git
+      namespace: shipping
+      chart: chart
+      valueFiles:
+        - defaults.yaml
+        - 'environments/{environment}.yaml'
+candidates:
+  0.3.0:
+    image: registry.example.org/gantry@sha256:2222222222222222222222222222222222222222222222222222222222222222
+    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

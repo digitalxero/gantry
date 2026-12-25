@@ -1,0 +1,10 @@
+# Overlay on hub.yaml or controller.yaml. Set controllerTLSSecret to a
+# unique output Secret for this release and install the named Issuer first.
+controllerTLSSecret: ""
+controllerPKI:
+  mode: certManager
+  trustBundleSecret: gantry-peer-trust
+  issuerRef:
+    name: gantry-google
+    kind: GoogleCASIssuer
+    group: cas-issuer.jetstack.io

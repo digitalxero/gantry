@@ -1,0 +1,55 @@
+apiVersion: gantry.dev/v1alpha1
+kind: Hub
+controllerListen: 127.0.0.1:8443
+controllerTLS:
+  mode: managed
+  trustDomain: fleet.example.org
+  serverName: 127.0.0.1
+revision: 1
+publicURL: http://127.0.0.1:8080
+databaseEnv: GANTRY_DATABASE_URL
+autoMigrate: true
+projectSuffixes: ["-standard", "-v2"]
+clusters:
+  dev-0:
+    group: development
+    production: false
+    tokenEnv: GANTRY_DEV_0
+    labels: { environment: lab, team: shipping, cluster_type: worker }
+  dev-1:
+    group: development
+    production: false
+    tokenEnv: GANTRY_DEV_1
+    labels: { environment: lab-v2, team: shipping, cluster_type: worker }
+  dev-2:
+    group: development
+    production: false
+    tokenEnv: GANTRY_DEV_2
+    labels: { environment: lab-v2, team: shipping, cluster_type: edge }
+applications:
+  tracking:
+    repository: shipping/parcel-tracker
+    ref: refs/heads/main
+    webhookSecretEnv: GANTRY_PUSH_SECRET
+    selector:
+      project: lab
+      cluster_type: worker
+users:
+  operator:
+    tokenEnv: GANTRY_OPERATOR
+    teams: [operations]
+roles:
+  operators:
+    teams: [operations]
+    groups: [development]
+    actions: [view, deploy, labels, preview]
+    applications: [tracking]
+  registrars:
+    teams: [operations]
+    groups: [development]
+    actions: [enroll]
+  tracking-push:
+    users: ['hook:tracking']
+    groups: [development]
+    actions: [deploy]
+    applications: [tracking]

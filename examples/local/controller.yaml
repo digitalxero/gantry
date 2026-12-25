@@ -1,0 +1,20 @@
+apiVersion: gantry.dev/v1alpha1
+kind: Controller
+cluster: dev-0
+hubURL: https://127.0.0.1:8443
+controllerTLS:
+  mode: managed
+  trustDomain: fleet.example.org
+  identityFile: /var/lib/gantry/identity.json
+listen: 127.0.0.1:8081
+tokenEnv: GANTRY_DEV_0
+applications:
+  tracking:
+    repository: shipping/parcel-tracker
+    ref: refs/heads/main
+    url: https://example.org/shipping/parcel-tracker.git
+    namespace: shipping
+    chart: chart
+    valueFiles:
+      - defaults.yaml
+      - 'environments/{environment}.yaml'

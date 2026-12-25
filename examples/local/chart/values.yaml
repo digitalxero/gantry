@@ -1,0 +1,7 @@
+environment: sandbox
+message: Waiting for a shipment
+workload:
+  enabled: false
+  image: registry.k8s.io/pause:3.10
+  httpCheck: false
+  pinPort: false

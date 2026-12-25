@@ -1,0 +1,20 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+
+.task/
+internal/gantry/web/console.js
+internal/gantry/web/console.css
+internal/gantry/web/licenses.txt
+.env
+
+# Private material produced while enrolling a controller.
+identity.json
+*-identity.json
+GANTRY_CA_KEY
+
+# Release workspaces and build tooling
+__pycache__/
+*.pyc
+public/

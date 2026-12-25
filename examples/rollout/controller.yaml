@@ -1,0 +1,19 @@
+apiVersion: gantry.dev/v1alpha1
+kind: Controller
+cluster: dev-0
+hubURL: https://control.example.org
+controllerTLS:
+  mode: managed
+  trustDomain: fleet.example.org
+  identityFile: /var/lib/gantry/identity.json
+tokenEnv: GANTRY_DEV_0
+prometheus:
+  url: https://metrics.example.org
+  bearerTokenEnv: GANTRY_PROMETHEUS_TOKEN
+applications:
+  parcel:
+    repository: shipping/parcel
+    ref: refs/heads/main
+    url: https://git.example.org/shipping/parcel.git
+    namespace: shipping
+    chart: chart

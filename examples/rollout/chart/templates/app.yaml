@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: server
+          image: {{ .Values.image | quote }}
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - name: GANTRY_RELEASE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['gantry.dev/release']
+            - name: DELIVERY_MODE
+              value: {{ .Values.mode | quote }}
+            - name: SERVER_PORT
+              value: "8080"
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 2
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ .Release.Name }}
+  ports: [{ name: http, port: 80, targetPort: http }]

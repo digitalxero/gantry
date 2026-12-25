@@ -1,0 +1,41 @@
+mode: hub
+replicas: 2
+image: ""
+# Offer signed GitLab releases when running the official digest-pinned image.
+# Set false on both modes to disable discovery and associated Kubernetes access.
+# Explicit per-cluster candidates always take precedence.
+releaseUpdates: true
+imagePullSecrets: []
+credentialsSecret: ""
+controllerTrustDomain: ""
+# A managed controller updates only identity.json in this existing Secret.
+# External secret and certManager modes use it for the workload keypair.
+controllerTLSSecret: ""
+controllerPKI:
+  # managed (default), secret, certManager or csi.
+  mode: managed
+  # Hub DNS name or IP used in controller hubURL. Required for issuance.
+  serverName: ""
+  # Leaf lifetime. Managed certificates renew in their final third.
+  lifetime: 24h
+  # External cert-manager issuer name, kind and group.
+  issuerRef: {}
+  # Separate peer ca.crt. Required for certManager, optional for secret.
+  trustBundleSecret: ""
+  # Existing Secrets Store CSI class mounting tls.crt, tls.key and ca.crt.
+  secretProviderClass: ""
+# Optional general CA bundle for Git, SSO or the database. Independent of mTLS.
+trustedCAConfigMap: ""
+serviceAccountAnnotations: {}
+# Optional Secret for a separate database schema owner.
+migrationSecret: ""
+# Hub or Controller configuration, with environment references only.
+config: {}
+# Controller mode only. Each entry needs a digest-pinned image and binary SHA-256.
+candidates: {}
+# Stage candidates for comparison while withholding Deployment patch access.
+previewOnly: false
+resources:
+  requests: { cpu: 100m, memory: 192Mi }
+  limits: { memory: 1Gi }
+podAnnotations: {}

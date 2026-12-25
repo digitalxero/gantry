@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}
+data:
+  environment: {{ required "missing environment" .Values.environment | quote }}
+  destination: {{ required "missing destination" .Values.destination | quote }}
+  team: {{ required "missing team" .Values.team | quote }}
+  project: {{ required "missing project" .Values.project | quote }}
+  message: {{ required "missing message" .Values.message | quote }}
+  {{- if or .Values.pinPort (semverCompare "<0.3.0-0" .Values.global.gantry.controllerVersion) }}
+  SERVER_PORT: '8080'
+  {{- end }}

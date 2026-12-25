@@ -1,0 +1,288 @@
+version: '3'
+
+vars:
+  VERSION: '{{.VERSION | default "0.1.0-dev"}}'
+  BIN: '{{.ROOT_DIR}}/dist'
+  IMAGE: '{{.IMAGE | default "gantry:local"}}'
+
+tasks:
+  default:
+    desc: List available commands
+    cmds:
+      - task --list
+
+  deps:
+    desc: Install the pinned web dependencies
+    run: once
+    sources: [package.json, package-lock.json]
+    generates: [node_modules/.package-lock.json]
+    cmds:
+      - npm ci --no-audit --no-fund
+
+  console:
+    desc: Build the embedded Beacon console
+    run: once
+    deps: [deps]
+    cmds:
+      - npm run build:console
+
+  product:
+    desc: Build the hub and controller binary with the Beacon console
+    run: once
+    deps: [console]
+    env:
+      CGO_ENABLED: '0'
+    cmds:
+      - mkdir -p dist
+      - go build -trimpath -ldflags="-s -w -X gantry/internal/gantry.version={{.VERSION}}" -o dist/gantry ./cmd/gantry
+      - dist/gantry check -config examples/local/hub.yaml
+      - dist/gantry check -config examples/local/controller.yaml
+      - dist/gantry check -config examples/shipping/hub.yaml
+      - dist/gantry check -config examples/shipping/controller.yaml
+      - dist/gantry check -config examples/rollout/hub.yaml
+      - dist/gantry check -config examples/rollout/controller.yaml
+
+  prototype:
+    desc: Build the offline design study, website and brand kit
+    deps: [deps]
+    cmds:
+      - npm run build
+
+  build:
+    desc: Build the product and offline design study
+    deps: [product, prototype]
+
+  test:
+    desc: Check Go, TypeScript and the offline model
+    deps: [deps]
+    cmds:
+      - go vet -tags=integration,loadtest ./...
+      # Include deterministic load-driver tests. The fleet exercise is opt-in.
+      - go test -race -tags=loadtest -skip '^TestFleetLoad$' -count=1 ./...
+      - npm run typecheck
+      - npm test
+
+  browser:
+    desc: Install Playwright Chromium for UI tests
+    deps: [deps]
+    cmds:
+      - npx playwright install chromium
+
+  test:ui:
+    desc: Test the standalone demo at desktop and phone sizes
+    deps: [prototype]
+    cmds:
+      - npm run test:ui
+
+  screenshots:
+    desc: Capture desktop and phone screenshots for the four websites
+    deps: [prototype]
+    cmds:
+      - node scripts/capture.mjs
+
+  tools:envtest:
+    internal: true
+    status:
+      - test -x dist/tools/setup-envtest
+      - go version -m dist/tools/setup-envtest | grep -q 'v0.25.3'
+    cmds:
+      - GOBIN='{{.BIN}}/tools' go install sigs.k8s.io/controller-runtime/tools/setup-envtest@v0.25.3
+
+  tools:helm:
+    internal: true
+    status:
+      - test -x dist/tools/helm
+      - go version -m dist/tools/helm | grep -q 'v4.3.3'
+    cmds:
+      - GOBIN='{{.BIN}}/tools' go install helm.sh/helm/v4/cmd/helm@v4.3.3
+
+  tools:kind:
+    internal: true
+    status:
+      - test -x dist/tools/kind
+      - go version -m dist/tools/kind | grep -q 'v0.33.0'
+    cmds:
+      - GOBIN='{{.BIN}}/tools' go install sigs.k8s.io/kind@v0.33.0
+
+  candidate:
+    internal: true
+    deps: [product]
+    env:
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -trimpath -ldflags="-s -w -X gantry/internal/gantry.version=0.3.0" -o dist/candidate ./cmd/gantry
+
+  load:
+    desc: Measure signed push to fleet completion against disposable hubs and PostgreSQL
+    deps: [product, tools:envtest]
+    cmds:
+      - KUBEBUILDER_ASSETS="$(dist/tools/setup-envtest use -p path 1.37.0)" go test -tags=loadtest -run '^TestFleetLoad$' -count=1 -timeout=12h15m -v ./internal/gantry
+
+  load:clusters:
+    desc: Simulate 5,000 A/B updates on each of 10 clusters with independent Prometheus servers (local Linux)
+    cmds:
+      - task: load:cluster-rollout
+        vars: {REPORT: clusters, STRATEGY: ab, UNHEALTHY: '0'}
+
+  load:clusters:all:
+    desc: Run the four ten-cluster tests in sequence and build an offline comparison
+    cmds:
+      - task: load:clusters
+      - task: load:clusters:blue
+      - task: load:clusters:rollback
+      - task: load:clusters:protocol
+      - task: load:report
+        vars:
+          CLI_ARGS: >-
+            dist/load-clusters.json dist/load-clusters-blue.json
+            dist/load-clusters-5xx.json dist/load-clusters-protocol.json
+
+  load:clusters:blue:
+    desc: Run blue/green for 5,000 services on each of 10 simulated clusters (local Linux)
+    cmds:
+      - task: load:cluster-rollout
+        vars: {REPORT: clusters-blue, STRATEGY: blueGreen, UNHEALTHY: '0'}
+
+  load:clusters:rollback:
+    desc: Inject 10% HTTP 5xx errors into one of 10 simulated clusters and check 5,000 rollbacks (local Linux)
+    cmds:
+      - task: load:cluster-rollout
+        vars: {REPORT: clusters-5xx, STRATEGY: blueGreen, UNHEALTHY: '1'}
+
+  load:cluster-driver:
+    internal: true
+    run: once
+    deps: [product]
+    cmds:
+      - mkdir -p dist/tools
+      - go test -tags=loadtest -c -o dist/tools/gantry-load ./internal/gantry
+
+  load:cluster-rollout:
+    internal: true
+    deps: [load:cluster-driver]
+    dir: internal/gantry
+    cmds:
+      - >-
+        GANTRY_LOAD_NAME={{.REPORT}} GANTRY_LOAD_PROFILE=prometheus GANTRY_LOAD_STRATEGY={{.STRATEGY}}
+        GANTRY_LOAD_UNHEALTHY={{.UNHEALTHY}}
+        GANTRY_LOAD_CLUSTERS=10 GANTRY_LOAD_APPS=5000 GANTRY_LOAD_CHANGES=5000
+        GANTRY_LOAD_HUBS=2 GANTRY_LOAD_REPLICAS=1 GANTRY_LOAD_PUSH_WORKERS=64
+        GANTRY_LOAD_OFFLINE=0 GANTRY_LOAD_LOST_ACKS=0
+        GANTRY_LOAD_MIN_PARALLEL=50 GANTRY_LOAD_FAST=0 GANTRY_LOAD_DEADLINE=1800
+        GANTRY_LOAD_PROM_LOCAL=1 GANTRY_LOAD_PROM_SERVERS=10 GANTRY_LOAD_PROM_CPUS=1
+        GANTRY_LOAD_PROM_WORKERS=0 GANTRY_LOAD_PROM_WORKERS_PER_CLUSTER=8 GANTRY_LOAD_COUNTER_INTERVAL=5
+        GANTRY_LOAD_PG_SOCKET=1 GANTRY_LOAD_HUB_CPUS=3 GOMAXPROCS=6
+        ../../dist/tools/gantry-load -test.run '^TestFleetLoad$' -test.count=1 -test.timeout=12h15m -test.v
+
+  load:clusters:protocol:
+    desc: Measure the same 10 clusters and 5,000 services per cluster with simulated work and no metrics
+    deps: [load:cluster-driver]
+    dir: internal/gantry
+    cmds:
+      - >-
+        GANTRY_LOAD_NAME=clusters-protocol GANTRY_LOAD_PROFILE=protocol
+        GANTRY_LOAD_CLUSTERS=10 GANTRY_LOAD_APPS=5000 GANTRY_LOAD_CHANGES=5000
+        GANTRY_LOAD_HUBS=2 GANTRY_LOAD_REPLICAS=1 GANTRY_LOAD_PUSH_WORKERS=64
+        GANTRY_LOAD_OFFLINE=0 GANTRY_LOAD_LOST_ACKS=0
+        GANTRY_LOAD_MIN_PARALLEL=1 GANTRY_LOAD_DELAY_MS=0
+        GANTRY_LOAD_DEADLINE=1800 GANTRY_LOAD_PG_SOCKET=1 GANTRY_LOAD_HUB_CPUS=3 GOMAXPROCS=6
+        ../../dist/tools/gantry-load -test.run '^TestFleetLoad$' -test.count=1 -test.timeout=12h15m -test.v
+
+  load:services:
+    desc: Require 50 overlapping services on one controller with the full Prometheus A/B policy
+    deps: [product]
+    cmds:
+      - GANTRY_LOAD_NAME=services GANTRY_LOAD_PROFILE=prometheus GANTRY_LOAD_STRATEGY=ab GANTRY_LOAD_CLUSTERS=1 GANTRY_LOAD_APPS=50 GANTRY_LOAD_CHANGES=50 GANTRY_LOAD_REPLICAS=1 GANTRY_LOAD_MIN_PARALLEL=50 GANTRY_LOAD_FAST=0 go test -tags=loadtest -run '^TestFleetLoad$' -count=1 -timeout=12h15m -v ./internal/gantry
+
+  load:report:
+    desc: Chart selected load or rollout JSON files offline
+    cmds:
+      - node scripts/load-report.mjs {{.CLI_ARGS}}
+
+  integration:
+    desc: Run the live workflow with isolated local databases, Kubernetes API and Chromium
+    deps: [candidate, tools:envtest, chart]
+    cmds:
+      - scripts/integration.sh
+
+  e2e:build:
+    internal: true
+    deps: [candidate, chart, tools:kind, tools:envtest]
+    env:
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -trimpath -o dist/tools/fixture ./integration/kind
+      - if [ "$GANTRY_KIND_PKI" = csi ]; then integration/kind/csi/build.sh; fi
+      - go build -trimpath -ldflags="-s -w -X gantry/internal/gantry.version=0.3.1" -o dist/tools/unready ./cmd/gantry
+
+  e2e:
+    desc: Roll real controller pods on disposable rootless Podman and kind infrastructure
+    deps: [e2e:build]
+    cmds:
+      - integration/kind/run.sh
+
+  e2e:rollout:
+    desc: Validate blue/green and A/B releases against real HTTP traffic and Prometheus on kind
+    deps: [e2e:build]
+    cmds:
+      - GANTRY_KIND_ROLLOUT=1 integration/kind/run.sh
+
+  e2e:scaling:
+    desc: Double HTTP traffic during A/B and blue/green rollouts with KEDA and Prometheus on kind
+    deps: [e2e:build]
+    cmds:
+      - GANTRY_KIND_CLUSTERS=1 GANTRY_KIND_SCALING=1 integration/kind/run.sh
+      - node scripts/scaling-report.mjs
+
+  e2e:services:
+    desc: Install then concurrently update 50 services on one kind cluster with live A/B analysis
+    deps: [e2e:build]
+    cmds:
+      - GANTRY_KIND_CLUSTERS=1 GANTRY_KIND_SERVICE_BURST=1 integration/kind/run.sh
+
+  e2e:helm:
+    desc: Exercise the same rollout between Helm SDK 4.2.4 and 4.3.3
+    deps: [e2e:build]
+    cmds:
+      - integration/kind/helm-compat.sh
+
+  sandbox:
+    desc: Run an isolated local fleet until Ctrl-C
+    deps: [candidate, tools:envtest]
+    cmds:
+      - scripts/sandbox.sh
+
+  sandbox:shipping:
+    desc: Run two environments sharing one project and five values files
+    deps: [candidate, tools:envtest]
+    cmds:
+      - scripts/sandbox.sh -example shipping
+
+  sandbox:verify:
+    desc: Verify both sandbox guides through the hub and the Kubernetes API
+    deps: [candidate, tools:envtest]
+    env:
+      GANTRY_LAB_SMOKE: '1'
+    cmds:
+      - scripts/sandbox.sh
+      - scripts/sandbox.sh -example shipping
+
+  chart:
+    desc: Lint, render, check configuration and package both Helm modes
+    deps: [product, tools:helm]
+    cmds:
+      - scripts/chart.sh
+
+  image:
+    desc: Build the Linux container image locally
+    deps: [product]
+    cmds:
+      - docker build -t '{{.IMAGE}}' .
+      - docker run --rm --pull=never '{{.IMAGE}}' version
+
+  check:
+    desc: Run unit tests, build the product and chart, then test the offline study
+    cmds:
+      - task: test
+      - task: chart
+      - task: test:ui

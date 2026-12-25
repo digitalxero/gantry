@@ -1,0 +1,7 @@
+apiVersion: v2
+name: gantry
+description: Gantry GitOps hub or per-cluster controller
+version: 0.1.0
+appVersion: 0.1.0-dev
+type: application
+kubeVersion: ">=1.30.0-0"

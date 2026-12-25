@@ -1,0 +1,33 @@
+{{- $pki := .Values.controllerPKI -}}
+{{- if eq $pki.mode "certManager" -}}
+{{- $hub := eq .Values.mode "hub" -}}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Release.Name }}-controller-tls
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ required "set controllerTLSSecret" .Values.controllerTLSSecret | quote }}
+  duration: {{ required "set controllerPKI.lifetime" $pki.lifetime | quote }}
+  issuerRef:
+    name: {{ required "set controllerPKI.issuerRef.name" $pki.issuerRef.name | quote }}
+    kind: {{ required "set controllerPKI.issuerRef.kind" $pki.issuerRef.kind | quote }}
+    group: {{ required "set controllerPKI.issuerRef.group" $pki.issuerRef.group | quote }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+    - digital signature
+    - {{ ternary "server auth" "client auth" $hub }}
+  {{- if $hub }}
+  {{- $name := required "set controllerPKI.serverName for the hub" $pki.serverName }}
+  {{- if or (contains ":" $name) (regexMatch "^[0-9]+([.][0-9]+){3}$" $name) }}
+  ipAddresses: [{{ $name | quote }}]
+  {{- else }}
+  dnsNames: [{{ $name | quote }}]
+  {{- end }}
+  {{- else }}
+  uris: [{{ printf "spiffe://%s/gantry/controller/%s" .Values.controllerTrustDomain .Values.config.cluster | quote }}]
+  {{- end }}
+{{- end }}

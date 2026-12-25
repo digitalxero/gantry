@@ -1,0 +1,36 @@
+{{- if eq .Values.mode "hub" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    {{- include "gantry.labels" . | nindent 4 }}
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-control
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    {{- include "gantry.labels" . | nindent 4 }}
+  ports:
+    - { name: tls-control, protocol: TCP, port: 8443, targetPort: tls-control }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-peers
+  namespace: {{ .Release.Namespace }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "gantry.labels" . | nindent 4 }}
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+{{- end }}

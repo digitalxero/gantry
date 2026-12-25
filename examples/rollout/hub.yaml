@@ -1,0 +1,66 @@
+apiVersion: gantry.dev/v1alpha1
+kind: Hub
+revision: 1
+publicURL: https://gantry.example.org
+controllerTLS:
+  mode: managed
+  trustDomain: fleet.example.org
+  serverName: control.example.org
+databaseEnv: GANTRY_DATABASE_URL
+clusters:
+  dev-0:
+    group: development
+    production: false
+    tokenEnv: GANTRY_DEV_0
+    labels: { environment: dev, team: shipping }
+applications:
+  parcel:
+    repository: shipping/parcel
+    ref: refs/heads/main
+    selector: { environment: dev }
+    webhookSecretEnv: GANTRY_PUSH_SECRET
+    rollout:
+      strategy: ab
+      initialDelay: 2m
+      interval: 15s
+      timeout: 4m
+      drainDelay: 2m30s
+      successThreshold: 3
+      failureThreshold: 2
+      triggers:
+        - name: http-errors
+          type: prometheus
+          metadata:
+            query: >-
+              sum(rate(http_requests_total{cluster="{{cluster}}",release="{{candidate}}",code=~"5.."}[2m]))
+              / sum(rate(http_requests_total{cluster="{{cluster}}",release="{{candidate}}"}[2m]))
+            operator: lte
+            unit: ratio
+            threshold: "0.01"
+        - name: requests
+          type: prometheus
+          metadata:
+            query: >-
+              sum(increase(http_requests_total{cluster="{{cluster}}",release="{{candidate}}"}[2m]))
+            operator: gte
+            threshold: "200"
+        - name: scrape-age
+          type: prometheus
+          metadata:
+            query: >-
+              time() - min(timestamp(http_requests_total{cluster="{{cluster}}",release="{{candidate}}"}))
+            operator: lt
+            threshold: "30"
+users:
+  operator: { tokenEnv: GANTRY_OPERATOR }
+roles:
+  operators:
+    users: ['user:operator']
+    groups: [development]
+    applications: ['*']
+    actions: [view, deploy, preview, upgrade, enroll]
+  push:
+    users: ['hook:parcel']
+    groups: [development]
+    applications: [parcel]
+    actions: [deploy]

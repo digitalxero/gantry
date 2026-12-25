@@ -1,0 +1,11 @@
+# Create once, outside the application chart. The HPA takes over replicas.
+apiVersion: gantry.dev/v1alpha1
+kind: RolloutScale
+metadata:
+  name: parcel
+  namespace: shipping
+  labels:
+    gantry.dev/application: parcel
+    gantry.dev/cluster: dev-0
+spec:
+  replicas: 4

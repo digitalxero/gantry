@@ -1,0 +1,27 @@
+# One ScaledObject per service and cluster. Measure all incoming traffic
+# before the split, including requests that eventually return an error.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: parcel-http
+  namespace: shipping
+spec:
+  scaleTargetRef:
+    apiVersion: gantry.dev/v1alpha1
+    kind: RolloutScale
+    name: parcel
+  minReplicaCount: 4
+  maxReplicaCount: 12
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+  triggers:
+    - type: prometheus
+      metricType: AverageValue
+      metadata:
+        serverAddress: https://metrics.example.org
+        query: sum(rate(ingress_requests_total{cluster="dev-0",service="parcel"}[1m]))
+        threshold: "10"
+        ignoreNullValues: "false"

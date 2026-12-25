@@ -1,0 +1,5 @@
+apiVersion: v2
+name: parcel-tracker
+description: A small chart for exercising ordered values and upgrade previews
+version: 0.1.0
+type: application

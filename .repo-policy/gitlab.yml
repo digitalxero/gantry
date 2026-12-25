@@ -1,0 +1,14 @@
+repository-policy:
+  stage: test
+  image: python:3.13-slim
+  inherit:
+    default: false
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - apt-get update -qq && apt-get install -y --no-install-recommends git
+  script:
+    - python3 .repo-policy/check.py
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'

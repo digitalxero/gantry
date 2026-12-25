@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gantry · Fleet validation</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: var(--foreground, light-dark(#172435, #e6ecf2));
+        --subtle: color-mix(in srgb, var(--muted-foreground, light-dark(#49596a, #a5b4c6)) 72%, var(--ink));
+        --edge: var(--border, light-dark(#cdd6df, #3e4b59));
+        --tint: var(--chart-2, light-dark(#057962, #36c9a1));
+        --wash: var(--secondary, light-dark(#f0f3f7, #253341));
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 760px;
+        color: var(--ink);
+        font: 14px/1.45 var(--font-sans, system-ui, sans-serif);
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        padding-block: 10px;
+      }
+      header,
+      .line,
+      .tabs,
+      .summary {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      header,
+      .line,
+      .summary {
+        justify-content: space-between;
+      }
+      button {
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        border: 0;
+        background: transparent;
+        padding: 6px 10px;
+        border-radius: 6px;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--ring, var(--tint));
+        outline-offset: 2px;
+      }
+      button:hover {
+        background: var(--wash);
+      }
+      button[aria-pressed='true'] {
+        background: var(--ink);
+        color: var(--background, light-dark(white, #121a22));
+      }
+      .tabs {
+        gap: 2px;
+        font-size: 13px;
+        font-weight: 550;
+      }
+      #profiles button {
+        padding-inline: 7px;
+      }
+      .stat {
+        font: 12px var(--font-mono, monospace);
+        gap: 0;
+      }
+      .stat button {
+        padding: 5px 7px;
+      }
+      .stat button[aria-pressed='true'] {
+        background: var(--wash);
+        color: inherit;
+        font-weight: 700;
+        box-shadow: inset 0 0 0 1px var(--edge);
+      }
+      p {
+        color: var(--subtle);
+        margin: 12px 0 0;
+        font-size: 13px;
+      }
+      #bars {
+        margin-top: 14px;
+        display: grid;
+        gap: 15px;
+      }
+      .line {
+        align-items: baseline;
+      }
+      .open-run {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        text-align: left;
+        padding: 3px 0;
+      }
+      .open-run strong {
+        text-decoration: underline;
+        text-decoration-color: var(--edge);
+        text-underline-offset: 3px;
+      }
+      .open-run:hover strong {
+        text-decoration-color: var(--tint);
+      }
+      strong {
+        font-weight: 625;
+      }
+      .time {
+        font: 600 17px var(--font-mono, monospace);
+        white-space: nowrap;
+      }
+      .track {
+        height: 11px;
+        background: var(--wash);
+        border-radius: 3px;
+        overflow: hidden;
+        margin: 7px 0 6px;
+      }
+      .bar {
+        height: 11px;
+        background: var(--tint);
+        border-radius: 3px;
+      }
+      .absent {
+        font: 550 13px var(--font-sans, system-ui, sans-serif);
+        color: color-mix(in srgb, var(--warning-foreground, var(--ink)) 60%, var(--ink));
+      }
+      .empty {
+        background: repeating-linear-gradient(110deg, var(--wash) 0 6px, var(--edge) 6px 7px);
+      }
+      .summary,
+      .id {
+        font-size: 12px;
+        color: var(--subtle);
+      }
+      .summary {
+        gap: 3px 14px;
+      }
+      .id {
+        overflow-wrap: anywhere;
+        font-family: var(--font-mono, monospace);
+        margin-left: 8px;
+      }
+      .line span:first-child {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      details {
+        margin-top: 6px;
+        color: var(--subtle);
+        font-size: 12px;
+      }
+      summary {
+        cursor: pointer;
+        width: fit-content;
+      }
+      .service-timing {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        border-top: 1px solid var(--edge);
+        padding: 5px 0;
+        font-family: var(--font-mono, monospace);
+        overflow-wrap: anywhere;
+      }
+      .service-timing span:last-child {
+        flex: none;
+      }
+      details > div {
+        max-height: 175px;
+        margin-top: 5px;
+        overflow: auto;
+      }
+      .service-clocks {
+        margin: 12px 0 0;
+        padding: 10px 12px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 9px 16px;
+        background: var(--wash);
+        border-radius: 6px;
+        font-size: 12px;
+        color: var(--subtle);
+      }
+      .service-clocks strong {
+        display: block;
+        color: var(--ink);
+        font: 600 13px var(--font-mono, monospace);
+      }
+      .cluster-rows {
+        border-block: 1px solid var(--edge);
+        display: grid;
+        margin-top: 12px;
+        max-height: 415px;
+        overflow: auto;
+      }
+      .cluster-row {
+        display: grid;
+        align-items: center;
+        grid-template-columns: minmax(80px, auto) 1fr minmax(97px, auto) 86px 116px;
+        gap: 0 10px;
+        padding: 7px 0;
+        color: var(--ink);
+        font-size: 12px;
+      }
+      .cluster-row + .cluster-row {
+        border-top: 1px solid var(--edge);
+      }
+      .cluster-row.heading {
+        color: var(--subtle);
+        font-weight: 600;
+      }
+      .cluster-row > span:not(:first-child) {
+        text-align: right;
+      }
+      .cluster-rows.compact {
+        max-height: none;
+        overflow: visible;
+      }
+      .cluster-row:not(.heading):hover {
+        background: var(--wash);
+      }
+      .cluster-row > .problem {
+        text-align: left;
+      }
+      .cluster-row .duration-sort {
+        font: inherit;
+        padding: 2px 0;
+        color: var(--ink);
+        width: 100%;
+        text-align: right;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        text-decoration-color: var(--edge);
+      }
+      .cluster-row .duration-sort[aria-pressed='true'] {
+        background: transparent;
+        color: var(--tint);
+        text-decoration-color: currentColor;
+      }
+      .cluster-row .bar,
+      .cluster-row .track {
+        height: 7px;
+        margin: 0;
+      }
+      .cluster-row .duration {
+        font: 600 12px var(--font-mono, monospace);
+      }
+      .cluster-row .problem {
+        grid-column: 1 / -1;
+        margin-top: 3px;
+        color: var(--subtle);
+      }
+      @media (max-width: 540px) {
+        .cluster-row {
+          grid-template-columns: minmax(68px, auto) 1fr minmax(90px, auto);
+          gap: 2px 5px;
+        }
+        .cluster-row .duration {
+          grid-column: 3;
+          grid-row: 1;
+        }
+        .cluster-row .peak {
+          grid-column: 1 / 3;
+          grid-row: 2;
+          text-align: left !important;
+          color: var(--subtle);
+        }
+        .cluster-row .peak::before {
+          content: 'Peak ';
+        }
+        .cluster-row:not(.heading) .passed::after {
+          content: attr(data-unit);
+        }
+        .cluster-row.heading .passed,
+        .cluster-row.heading .peak {
+          display: none;
+        }
+      }
+      .timeline {
+        margin-top: 12px;
+        --preview: var(--chart-1, light-dark(#2975c5, #72aef8));
+        --start: light-dark(#8396ab, #8296af);
+      }
+      .timeline summary {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      #comparison {
+        margin-top: 10px;
+        font: 12px var(--font-sans, system-ui, sans-serif);
+        color: var(--subtle);
+      }
+      #repeats[hidden],
+      #comparison[hidden] {
+        display: none;
+      }
+      #comparison select,
+      .timeline select {
+        font: inherit;
+        max-width: 100%;
+        padding: 4px 8px;
+        background: var(--wash);
+        color: var(--ink);
+        border: 1px solid var(--edge);
+        border-radius: 5px;
+      }
+      .timeline .plot {
+        display: grid;
+        overflow: visible;
+        max-height: none;
+        margin: 10px 0 3px;
+        background: var(--wash);
+      }
+      .plot div {
+        display: flex;
+        cursor: crosshair;
+        height: 4px;
+        border-bottom: 1px solid var(--background, light-dark(white, #121a22));
+      }
+      .plot .selected {
+        position: relative;
+        outline: 1px solid var(--ink);
+        z-index: 1;
+      }
+      .plot div span {
+        background: var(--phase);
+      }
+      .timeline .phase-times {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+        gap: 6px 12px;
+        overflow: visible;
+        max-height: none;
+        margin: 10px 0 0;
+      }
+      .phase-times div {
+        padding-left: 7px;
+        border-left: 3px solid var(--phase);
+      }
+      .phase-times strong {
+        color: var(--ink);
+        display: block;
+        font-family: var(--font-mono, monospace);
+      }
+      .timeline-label {
+        margin: 8px 0;
+      }
+      footer {
+        margin-top: 16px;
+        border-top: 1px solid var(--edge);
+      }
+      @media (max-width: 500px) {
+        button {
+          padding: 7px 8px;
+        }
+        .time {
+          font-size: 15px;
+        }
+        .id {
+          display: block;
+          margin-left: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-label="Gantry deployment validation">
+      <header>
+        <div id="profiles" class="tabs" role="group" aria-label="Workload"></div>
+        <div id="repeats" class="tabs stat" role="group" aria-label="Measurement" hidden></div>
+        <div id="ranks" class="tabs stat" role="group" aria-label="Milestone"></div>
+      </header>
+      <label id="comparison" class="summary" hidden>Cluster run<select id="case"></select></label>
+      <section aria-live="polite">
+        <p id="scope"></p>
+        <div id="bars"></div>
+        <footer><p id="note"></p></footer>
+      </section>
+    </main>
+    <script id="receipts" type="application/json">
+      /* RECEIPTS */
+    </script>
+    <script>
+      const runs = JSON.parse(document.getElementById('receipts').textContent)
+      // Compare the same number of changed services, installations and sites.
+      // Keep other measurements available under their own workload tabs.
+      const clusterRuns = runs.filter((r) => r.profile === 'clusters')
+      const overview = clusterRuns.length ? runs.filter((r) => r.shape === clusterRuns[0].shape) : []
+      const profiles = {
+        overview: [
+          'Compare runs',
+          'Bars start at the first signed push. Each service’s clock runs from its own webhook to its last cluster. Prometheus checks simulated traffic. Hub-only delivery skips health checks. Select a workload for cluster timings.',
+        ],
+        clusters: [
+          'By cluster',
+          'One clock from the first signed push. Each cluster runs a simulated controller with real Prometheus checks on synthetic HTTP traffic. Kubernetes actions are simulated.',
+        ],
+        capacity: [
+          'Capacity tests',
+          'Separate runs on a shared host, including earlier builds. Every target counts. An analysis timeout restores the old version and leaves validation incomplete. Open a run’s cluster details or metric checks for the breakdown.',
+        ],
+        services: [
+          'Live services',
+          'One Kubernetes cluster, two controller replicas and real HTTP requests. Bars start at the first hub enqueue. The observer times the Git push through confirmation of the entire wave.',
+        ],
+        prometheus: [
+          'Error gates',
+          'Signed push to confirmed promotion. Prometheus evaluates synthetic HTTP counters. Kubernetes actions are simulated.',
+        ],
+        burst: [
+          'Parallel gates',
+          'Simultaneous pushes to confirmed promotion. Distinct services run concurrently at each site. Prometheus evaluates synthetic HTTP counters. Kubernetes actions are simulated.',
+        ],
+        kubernetes: [
+          'Git + Helm',
+          'Git change to verified ConfigMap and receipt. Sites share one Kubernetes API. No pods or health checks.',
+        ],
+        kind: [
+          'Live HTTP',
+          'Git push to observed validation on both destinations. Real pods, HTTP requests and Prometheus with shortened windows.',
+        ],
+        protocol: [
+          'Hub only',
+          'Signed push to acknowledged jobs. Real hubs and controller protocol with simulated deployment work.',
+        ],
+      }
+      const ranks = { first: 'First', p50: 'p50', p95: 'p95', p99: 'p99', all: 'All' }
+      let profile =
+        overview.length > 1
+          ? 'overview'
+          : clusterRuns.length
+            ? 'clusters'
+            : runs.some((r) => r.profile === 'services')
+              ? 'services'
+              : runs[0].profile
+      let rank = 'all'
+      const el = (tag, text = '', cls = '') => {
+        const element = document.createElement(tag)
+        element.textContent = text
+        if (cls) element.className = cls
+        return element
+      }
+      const fmt = (n) => n.toLocaleString('en-US')
+      const time = (ms) => {
+        if (ms < 1000) return ms + ' ms'
+        const m = Math.floor(ms / 60000)
+        const h = Math.floor(m / 60)
+        return (h ? h + 'h ' : '') + (m ? (m % 60) + 'm ' : '') + ((ms % 60000) / 1000).toFixed(3) + ' s'
+      }
+      function buttons(id, choices, choose) {
+        const group = document.getElementById(id)
+        for (const [key, text] of Object.entries(choices)) {
+          const b = el('button', text)
+          b.type = 'button'
+          b.dataset.key = key
+          b.onclick = () => {
+            choose(key)
+            draw()
+          }
+          group.append(b)
+        }
+        return group
+      }
+      const workloads = buttons(
+        'profiles',
+        Object.fromEntries(
+          Object.entries(profiles)
+            .filter(([key]) =>
+              key === 'overview' ? overview.length > 1 : runs.some((r) => r.profile === key),
+            )
+            .map(([key, [name]]) => [key, name]),
+        ),
+        (key) => {
+          profile = key
+        },
+      )
+      let pass = 'initial'
+      const repetitions = buttons('repeats', { initial: 'First result', repeat: 'Repeat' }, (key) => {
+        pass = key
+      })
+      const milestones = buttons('ranks', ranks, (key) => {
+        rank = key
+      })
+      function wavePlot(run, key) {
+        const series = run.timeline
+        const hasPreview = series[0].preview !== null
+        const box = el('details', '', 'timeline')
+        box.open = hasPreview
+        const prompt = el('summary', 'Service timelines · ' + series.length + ' releases')
+        const label = el('label', '', 'summary timeline-label')
+        const pick = el('select')
+        pick.setAttribute('aria-label', 'Inspect a service in ' + run.name)
+        label.append(el('span', 'One row per service, sorted by finish time'), pick)
+        const plot = el('div', '', 'plot')
+        plot.setAttribute('aria-hidden', 'true')
+        const axis = el('div', '', 'summary')
+        for (let i = 0; i <= 4; i++)
+          axis.append(el('span', i === 0 ? '0 s' : Math.round((run.ms.all * i) / 4000) + ' s'))
+        const times = el('div', '', 'phase-times')
+        const steps = [['claimed', 'Claimed', 'var(--start)']]
+        if (hasPreview) steps.push(['preview', 'Preview', 'var(--preview)'])
+        steps.push(
+          ['live', 'Live', 'var(--tint)'],
+          ['approved', 'Gates passed', 'light-dark(#ac6200, #e6af51)'],
+          ['done', 'Validated', 'var(--ink)'],
+        )
+        let selected = -1
+        function inspect(index) {
+          if (selected === index) return
+          if (selected >= 0) plot.children[selected].classList.remove('selected')
+          plot.children[index].classList.add('selected')
+          pick.selectedIndex = index
+          selected = index
+          times.replaceChildren()
+          for (const [name, title, color] of steps) {
+            const cell = el('div', title)
+            cell.style.setProperty('--phase', color)
+            cell.append(el('strong', time(series[index][name])))
+            times.append(cell)
+          }
+        }
+        for (const [index, s] of series.entries()) {
+          const line = el('div')
+          line.style.marginLeft = (100 * s.claimed) / run.ms.all + '%'
+          for (let i = 0; i < steps.length - 1; i++) {
+            const segment = el('span')
+            const duration = s[steps[i + 1][0]] - s[steps[i][0]]
+            segment.style.width = (100 * duration) / (run.ms.all - s.claimed) + '%'
+            segment.style.setProperty('--phase', steps[i][2])
+            line.append(segment)
+          }
+          line.onpointerenter = (e) => {
+            if (e.pointerType === 'mouse') inspect(index)
+          }
+          line.onclick = () => inspect(index)
+          pick.append(el('option', s.name))
+          plot.append(line)
+        }
+        pick.onchange = () => inspect(pick.selectedIndex)
+        inspect(series.findLastIndex((s) => s.done === run.ms[key]))
+        box.append(prompt, label, plot, axis, times)
+        return box
+      }
+      function serviceClocks(run, key) {
+        const box = el('div', '', 'service-clocks')
+        const v = run.clocks
+        const field = (label, value) => {
+          const cell = el('div', label)
+          cell.append(el('strong', value))
+          box.append(cell)
+        }
+        field(
+          run.profile === 'protocol' ? 'All sites acknowledged' : 'Services on all clusters',
+          fmt(v.passed) + ' / ' + fmt(v.total),
+        )
+        field(
+          ranks[key] + ' · batch to last cluster',
+          v.burst[key] == null ? 'Incomplete' : time(v.burst[key]),
+        )
+        field(
+          ranks[key] + ' · webhook to last cluster',
+          v.push[key] == null ? 'Incomplete' : time(v.push[key]),
+        )
+        return box
+      }
+      const sortedClusters = new Set()
+      function checkTimes({ stages, fresh, reused }) {
+        const box = el('details')
+        box.append(el('summary', 'Metric checks'))
+        const duration = (us) => (us >= 1000000 ? time(Math.round(us / 1000)) : fmt(us / 1000) + ' ms')
+        for (const step of stages) {
+          const line = el('div', '', 'summary')
+          line.append(
+            el('span', step.name + ' · ' + fmt(step.rounds) + ' rounds'),
+            el('span', 'Mean ' + duration(step.meanMicros) + ' · max ' + duration(step.maxMicros)),
+          )
+          box.append(line)
+          if (step.atLeastOneSecond)
+            box.append(
+              el(
+                'p',
+                fmt(step.atLeastOneSecond) +
+                  ' took at least 1 s · ' +
+                  fmt(step.atLeastFifteenSeconds) +
+                  ' took at least 15 s',
+              ),
+            )
+        }
+        box.append(el('p', 'Prometheus connections · ' + fmt(fresh) + ' new · ' + fmt(reused) + ' reused'))
+        box.append(
+          el(
+            'p',
+            'Each round runs the checks together. Waiting measures time queued to start, excluding policy delays. A cancelled round may end before the hub decision.',
+          ),
+        )
+        return box
+      }
+      function processUse(groups) {
+        const box = el('details')
+        box.append(el('summary', 'Process samples'))
+        for (const g of groups) {
+          const line = el('div', '', 'summary')
+          line.append(
+            el('span', g.name + ' × ' + g.processes),
+            el(
+              'span',
+              fmt(Math.round(g.peakRSSKiB / 1024)) +
+                ' MiB peak · ' +
+                fmt(Math.round(g.cpuSeconds)) +
+                ' CPU seconds',
+            ),
+          )
+          box.append(line)
+        }
+        box.append(
+          el(
+            'p',
+            'Group totals sampled about every two seconds, including setup. Resident memory may count shared pages twice. The driver includes the controller clients. PostgreSQL is excluded.',
+          ),
+        )
+        return box
+      }
+      function clusterPlot(run, key, original) {
+        const box = el('details')
+        box.open = run.byCluster.length <= 12 && run.profile !== 'capacity'
+        box.append(
+          el(
+            'summary',
+            (key === 'all' ? 'Last confirmation' : ranks[key]) +
+              ' by cluster · ' +
+              fmt(run.byCluster[0].total) +
+              ' updates each',
+          ),
+        )
+        const list = el('div', '', 'cluster-rows')
+        if (box.open) list.classList.add('compact')
+        else list.setAttribute('tabindex', '0')
+        list.setAttribute('role', 'region')
+        list.setAttribute('aria-label', 'Cluster timings for ' + run.id)
+        const head = el('div', '', 'cluster-row heading')
+        const order = el('button', '', 'duration-sort')
+        order.setAttribute('aria-label', 'Slowest clusters first')
+        const toggle = el('span', '', 'duration')
+        toggle.append(order)
+        head.append(
+          el('span', 'Cluster'),
+          el('div'),
+          el('span', run.profile === 'protocol' ? 'ACKs' : 'Validated', 'passed'),
+          el('span', 'Peak jobs', 'peak'),
+          toggle,
+        )
+        list.append(head)
+        const scale = Math.max(
+          1,
+          ...original.byCluster.map((s, i) =>
+            Math.max(s.ms[key] ?? 0, original.repeat?.byCluster[i].ms[key] ?? 0),
+          ),
+        )
+        const lines = []
+        for (const s of run.byCluster) {
+          const line = el('div', '', 'cluster-row')
+          const track = el('div', '', 'track')
+          track.setAttribute('aria-hidden', 'true')
+          const ms = s.ms[key]
+          if (ms === null) track.classList.add('empty')
+          else {
+            const bar = el('div', '', 'bar')
+            bar.style.width = (100 * ms) / scale + '%'
+            track.append(bar)
+          }
+          const passed = el('span', fmt(s.passed), 'passed')
+          passed.dataset.unit = run.profile === 'protocol' ? ' ACKs' : ' validated'
+          passed.setAttribute(
+            'aria-label',
+            fmt(s.passed) + (run.profile === 'protocol' ? ' acknowledged' : ' validated'),
+          )
+          const peak = el('span', fmt(s.peak), 'peak')
+          peak.setAttribute('aria-label', fmt(s.peak) + ' concurrent jobs at peak')
+          line.append(
+            el('span', s.name),
+            track,
+            passed,
+            peak,
+            el('span', ms === null ? 'Incomplete' : time(ms), 'duration'),
+          )
+          const missing = s.total - s.passed - s.failed
+          const warnings = []
+          if (s.failed) warnings.push(fmt(s.failed) + ' failed')
+          if (missing) warnings.push(fmt(missing) + ' unconfirmed')
+          if (s.failed && s.terminal != null) warnings.push('Last result in ' + time(s.terminal))
+          if (warnings.length) line.append(el('span', warnings.join(' · '), 'problem'))
+          lines.push({ ms, line })
+        }
+        function arrange() {
+          const slow = sortedClusters.has(original)
+          const label = key === 'all' ? 'Last' : ranks[key]
+          order.textContent = label + ' time' + (slow ? ' ↓' : ' ↕')
+          order.setAttribute('aria-pressed', String(slow))
+          const sorted = slow ? [...lines].sort((a, b) => (b.ms ?? Infinity) - (a.ms ?? Infinity)) : lines
+          list.append(...sorted.map((entry) => entry.line))
+        }
+        order.onclick = () => {
+          if (sortedClusters.has(original)) sortedClusters.delete(original)
+          else sortedClusters.add(original)
+          arrange()
+        }
+        arrange()
+        box.append(list)
+        return box
+      }
+      const comparison = document.getElementById('comparison')
+      const scenario = document.getElementById('case')
+      for (const run of clusterRuns) scenario.append(el('option', run.name + ' · ' + run.id))
+      scenario.onchange = draw
+      function draw() {
+        comparison.hidden = profile !== 'clusters' || clusterRuns.length < 2
+        const comparing = profile === 'overview'
+        const selected = comparing
+          ? overview
+          : profile === 'clusters'
+            ? [clusterRuns[scenario.selectedIndex]]
+            : runs.filter((r) => r.profile === profile)
+        const key = profile === 'kind' ? 'all' : rank
+        const paired = selected.some((r) => r.repeat)
+        const repeating = paired && pass === 'repeat'
+        repetitions.hidden = !paired
+        for (const b of repetitions.children) b.setAttribute('aria-pressed', String(pass === b.dataset.key))
+        for (const b of workloads.children) b.setAttribute('aria-pressed', String(profile === b.dataset.key))
+        for (const b of milestones.children) b.setAttribute('aria-pressed', String(key === b.dataset.key))
+        milestones.style.display = profile === 'kind' ? 'none' : 'flex'
+        const workload = comparing
+          ? fmt(overview[0].byCluster.length) +
+            ' clusters × ' +
+            fmt(overview[0].byCluster[0].total) +
+            ' service updates each. '
+          : ''
+        document.getElementById('scope').textContent =
+          workload +
+          profiles[profile][1] +
+          (repeating && selected.some((r) => !r.repeat) ? ' Showing repeat measurements only.' : '')
+        const bars = document.getElementById('bars')
+        bars.replaceChildren()
+        const largest = Math.max(1, ...selected.map((r) => Math.max(r.ms[key] ?? 0, r.repeat?.ms[key] ?? 0)))
+        let incomplete = false
+        for (const first of selected) {
+          if (repeating && !first.repeat) continue
+          const run = repeating ? first.repeat : first
+          const ms = run.ms[key]
+          const row = el('div')
+          const head = el('div', '', 'line')
+          const label = el(comparing ? 'button' : 'span')
+          label.append(el('strong', comparing ? run.shortName : run.name))
+          if (!comparing || overview.some((r) => r !== first && r.shortName === run.shortName))
+            label.append(el('span', run.id, 'id'))
+          if (comparing) {
+            label.type = 'button'
+            label.className = 'open-run'
+            label.onclick = () => {
+              profile = run.profile
+              if (profile === 'clusters') scenario.selectedIndex = clusterRuns.indexOf(first)
+              draw()
+              workloads.querySelector('[aria-pressed="true"]').focus()
+            }
+          }
+          const missing = ms === null || run.invalid
+          const value = el(
+            'span',
+            run.invalid ? 'Invalid run' : missing ? 'Incomplete' : time(ms),
+            missing ? 'absent' : 'time',
+          )
+          head.append(label, value)
+          const track = el('div', '', 'track')
+          track.setAttribute('aria-hidden', 'true')
+          if (missing) {
+            track.classList.add('empty')
+          } else {
+            const bar = el('div', '', 'bar')
+            bar.style.width = (100 * ms) / largest + '%'
+            track.append(bar)
+          }
+          const details = el('div', '', 'summary')
+          const pending = run.total - run.passed - run.failed
+          const counts = [
+            fmt(run.passed) +
+              ' / ' +
+              fmt(run.total) +
+              (run.profile === 'protocol' ? ' acknowledged' : ' validated'),
+          ]
+          if (run.budget) {
+            const met = !run.invalid && run.ms.all != null && run.ms.all <= run.budget
+            counts.push((met ? 'Met ' : 'Missed ') + time(run.budget) + ' validation budget')
+          }
+          if (run.renewalTimeouts)
+            counts.push(
+              fmt(run.renewalTimeouts) + ' lease renewal timeout' + (run.renewalTimeouts === 1 ? '' : 's'),
+            )
+          if (run.retried || (run.renewalTimeouts && run.retried === 0))
+            counts.push(fmt(run.retried) + ' job' + (run.retried === 1 ? '' : 's') + ' re-leased')
+          if (run.interrupted) counts.push('Test interrupted')
+          if (run.deadlineExceeded) counts.push('Test deadline reached')
+          if (run.failed) counts.push(fmt(run.failed) + ' failed')
+          if (run.analysisTimeouts) counts.push(fmt(run.analysisTimeouts) + ' analysis timeouts')
+          if (comparing && run.clocks?.push[key] != null) {
+            counts.push((key === 'all' ? 'Max' : ranks[key]) + ' per service ' + time(run.clocks.push[key]))
+          }
+          if (!comparing && run.samplingWait != null)
+            counts.push('Longest sampling wait ' + time(run.samplingWait))
+          if (run.rollback != null) counts.push('Rollback in ' + time(run.rollback))
+          if (run.failed && run.terminal != null) counts.push('Last result in ' + time(run.terminal))
+          if (pending) counts.push(fmt(pending) + ' unconfirmed')
+          if (run.passed !== run.total) incomplete = true
+          details.append(el('span', counts.join(' · ')))
+          if (!comparing) details.append(el('span', run.info))
+          row.append(head, track, details)
+          if (comparing) {
+            bars.append(row)
+            continue
+          }
+          if (run.external != null) {
+            const observation = el('div', '', 'summary')
+            observation.append(
+              el('span', 'Push to confirmation in ' + time(run.external)),
+              el(
+                'span',
+                run.analysisOverlap != null
+                  ? 'Live checks overlapped for ' + time(run.analysisOverlap)
+                  : 'Live overlap of ' + time(run.overlap),
+              ),
+            )
+            row.append(observation)
+          }
+          if (run.timeline) row.append(wavePlot(run, key))
+          if (run.clocks) row.append(serviceClocks(run, key))
+          if (run.byCluster) row.append(clusterPlot(run, key, first))
+          if (run.timings) row.append(checkTimes(run.timings))
+          if (run.resources) row.append(processUse(run.resources))
+          if (run.byService) {
+            const drill = el('details')
+            const title = el(
+              'summary',
+              ranks[key] + ' by service · ' + run.byService.length + ' applications',
+            )
+            const timings = el('div')
+            timings.setAttribute('tabindex', '0')
+            timings.setAttribute('role', 'region')
+            timings.setAttribute('aria-label', 'Service timings for ' + run.id)
+            for (const service of [...run.byService].sort((a, b) => a.ms[key] - b.ms[key])) {
+              const line = el('div', '', 'service-timing')
+              line.append(el('span', service.name), el('span', time(service.ms[key])))
+              timings.append(line)
+            }
+            drill.append(title, timings)
+            row.append(drill)
+          }
+          bars.append(row)
+        }
+        document.getElementById('note').textContent =
+          (key === 'all'
+            ? 'All includes every original target.'
+            : 'Milestones use the original target count.') +
+          (incomplete ? ' A failure or missing receipt keeps All incomplete.' : '') +
+          (!comparing && selected.some((r) => r.byCluster)
+            ? ' Each cluster chart starts at zero. Use the time column to show incomplete and slow clusters first.'
+            : paired
+              ? ' Bars start at zero and use the same scale for both runs.'
+              : ' Bars start at zero and scale to this view.')
+      }
+      draw()
+    </script>
+  </body>
+</html>

@@ -1,0 +1,242 @@
+{{- $hub := eq .Values.mode "hub" -}}
+{{- if not (or $hub (eq .Values.mode "controller")) }}{{ fail "choose hub or controller mode" }}{{ end -}}
+{{- if lt (int .Values.replicas) 2 }}{{ fail "install at least two replicas" }}{{ end -}}
+{{- if not (regexMatch "^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}$" .Values.image) }}{{ fail "set image to a digest-pinned release" }}{{ end -}}
+{{- if and $hub .Values.candidates }}{{ fail "only a controller can have upgrade candidates" }}{{ end -}}
+{{- if not .Values.config.applications }}{{ fail "provide at least one application" }}{{ end -}}
+{{- $pki := .Values.controllerPKI -}}
+{{- if not (has $pki.mode (list "managed" "secret" "certManager" "csi")) }}{{ fail "invalid controllerPKI.mode" }}{{ end -}}
+{{- $managed := eq $pki.mode "managed" -}}
+{{- $csi := eq $pki.mode "csi" -}}
+{{- $cm := eq $pki.mode "certManager" -}}
+{{- $tlsSecret := .Values.controllerTLSSecret -}}
+{{- if or (and $managed $hub) $csi -}}
+  {{- if $tlsSecret }}{{ fail "omit controllerTLSSecret for a managed hub or CSI volume" }}{{ end -}}
+{{- else -}}
+  {{- if not $tlsSecret }}{{ fail "set controllerTLSSecret" }}{{ end -}}
+  {{- if or (eq $tlsSecret .Values.credentialsSecret) (eq $tlsSecret .Values.migrationSecret) }}{{ fail "use a dedicated controllerTLSSecret" }}{{ end -}}
+{{- end -}}
+{{- if and (not $cm) $pki.issuerRef }}{{ fail "issuerRef requires certManager mode" }}{{ end -}}
+{{- if and $cm (not $pki.trustBundleSecret) }}{{ fail "set controllerPKI.trustBundleSecret separately from the issued identity" }}{{ end -}}
+{{- if and $pki.trustBundleSecret (or $managed $csi (eq $pki.trustBundleSecret $tlsSecret) (eq $pki.trustBundleSecret .Values.credentialsSecret) (eq $pki.trustBundleSecret .Values.migrationSecret)) }}{{ fail "use a separate trustBundleSecret only with certManager or secret" }}{{ end -}}
+{{- if ne $csi (not (empty $pki.secretProviderClass)) }}{{ fail "set secretProviderClass only for csi mode" }}{{ end -}}
+{{- if and $hub (not (hasPrefix "https://" (default "" .Values.config.publicURL))) }}{{ fail "provide the hub public HTTPS origin" }}{{ end -}}
+{{- if and (not $hub) (not (hasPrefix "https://" (default "" .Values.config.hubURL))) }}{{ fail "controllers require a hub HTTPS origin" }}{{ end -}}
+{{- $config := include "gantry.config" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+data:
+  gantry.yaml: |
+    {{- $config | nindent 4 }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  {{- with .Values.serviceAccountAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: {{ ternary "StatefulSet" "Deployment" $hub }}
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gantry.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  {{- if $hub }}
+  serviceName: {{ .Release.Name }}-peers
+  podManagementPolicy: Parallel
+  updateStrategy: { type: RollingUpdate }
+  {{- else }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "gantry.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "gantry.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ sha256sum $config }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      topologySpreadConstraints:
+        {{- range $key := list "kubernetes.io/hostname" "topology.kubernetes.io/zone" }}
+        - maxSkew: 1
+          topologyKey: {{ $key }}
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "gantry.labels" $ | nindent 14 }}
+        {{- end }}
+      {{- if and $hub .Values.migrationSecret }}
+      initContainers:
+        - name: migrate
+          image: {{ .Values.image | quote }}
+          args: ["migrate", "-config", "/etc/gantry/gantry.yaml"]
+          {{- if .Values.trustedCAConfigMap }}
+          env:
+            - { name: SSL_CERT_FILE, value: /etc/gantry-ca/ca.crt }
+          {{- end }}
+          envFrom:
+            - secretRef: { name: {{ .Values.migrationSecret | quote }} }
+          securityContext:
+            {{- include "gantry.security" . | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/gantry, readOnly: true }
+            {{- if .Values.trustedCAConfigMap }}
+            - { name: ca, mountPath: /etc/gantry-ca, readOnly: true }
+            {{- end }}
+      {{- else if .Values.candidates }}
+      initContainers:
+        {{- range $v, $c := .Values.candidates }}
+        - name: stage-{{ $v | sha256sum | trunc 12 }}
+          image: {{ $c.image | quote }}
+          args: ["export", "-out", "/candidates/{{ $v }}"]
+          securityContext:
+            {{- include "gantry.security" $ | nindent 12 }}
+          volumeMounts:
+            - { name: candidates, mountPath: /candidates }
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: {{ .Values.mode }}
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: IfNotPresent
+          args: [{{ .Values.mode | quote }}, "-config", "/etc/gantry/gantry.yaml"]
+          {{- if .Values.trustedCAConfigMap }}
+          env:
+            - { name: SSL_CERT_FILE, value: /etc/gantry-ca/ca.crt }
+          {{- end }}
+          envFrom:
+            - secretRef: { name: {{ required "set credentialsSecret" .Values.credentialsSecret | quote }} }
+          ports:
+            - { name: http, containerPort: {{ ternary 8080 8081 $hub }} }
+            {{- if $hub }}
+            - { name: tls-control, containerPort: 8443 }
+            {{- end }}
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            failureThreshold: 30
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          securityContext:
+            {{- include "gantry.security" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/gantry, readOnly: true }
+            - { name: scratch, mountPath: /tmp }
+            {{- if not $managed }}
+            - { name: controller-tls, mountPath: /etc/gantry-controller-tls, readOnly: true }
+            {{- end }}
+            {{- if .Values.trustedCAConfigMap }}
+            - { name: ca, mountPath: /etc/gantry-ca, readOnly: true }
+            {{- end }}
+            {{- if or (not $hub) (include "gantry.published" .) }}
+            - { name: kube-api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
+            {{- end }}
+            {{- if .Values.candidates }}
+            - { name: candidates, mountPath: /candidates, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: config
+          configMap: { name: {{ .Release.Name }} }
+        - name: scratch
+          emptyDir: { sizeLimit: 2Gi }
+        {{- if not $managed }}
+        - name: controller-tls
+          {{- if $csi }}
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: {{ $pki.secretProviderClass | quote }}
+          {{- else }}
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: {{ $tlsSecret | quote }}
+                  items:
+                    - { key: tls.crt, path: tls.crt }
+                    - { key: tls.key, path: tls.key }
+              - secret:
+                  name: {{ default $tlsSecret $pki.trustBundleSecret | quote }}
+                  items:
+                    - { key: ca.crt, path: ca.crt }
+          {{- end }}
+        {{- end }}
+        {{- if .Values.trustedCAConfigMap }}
+        - name: ca
+          configMap:
+            name: {{ .Values.trustedCAConfigMap | quote }}
+            items:
+              - { key: ca.crt, path: ca.crt }
+        {{- end }}
+        {{- if or (not $hub) (include "gantry.published" .) }}
+        # Mount the projected token only on the running process. Migration
+        # and release staging containers never receive this credential.
+        - name: kube-api
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - { key: ca.crt, path: ca.crt }
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef: { fieldPath: metadata.namespace }
+        {{- end }}
+        {{- if .Values.candidates }}
+        - name: candidates
+          emptyDir: {}
+        {{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "gantry.labels" . | nindent 6 }}

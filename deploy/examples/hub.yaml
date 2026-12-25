@@ -1,0 +1,49 @@
+mode: hub
+image: registry.example.org/gantry@sha256:1111111111111111111111111111111111111111111111111111111111111111
+credentialsSecret: gantry-hub
+controllerPKI:
+  serverName: controllers.example.org
+controllerTrustDomain: fleet.example.org
+migrationSecret: gantry-schema
+config:
+  revision: 1
+  publicURL: https://gantry.example.org
+  databaseEnv: GANTRY_DATABASE_URL
+  oidc:
+    issuer: https://login.example.org/realms/engineering
+    clientID: gantry
+    clientSecretEnv: GANTRY_OIDC_SECRET
+    groupsClaim: groups
+  clusters:
+    dev-0:
+      group: development
+      production: false
+      tokenEnv: GANTRY_DEV_0
+      labels: { environment: dev, team: shipping }
+    dev-1:
+      group: development
+      production: false
+      tokenEnv: GANTRY_DEV_1
+      labels: { environment: dev, team: shipping }
+  applications:
+    tracking:
+      repository: shipping/parcel-tracker
+      ref: refs/heads/main
+      selector: { environment: dev }
+      webhookSecretEnv: GANTRY_PUSH_SECRET
+  roles:
+    operators:
+      teams: [operations]
+      clusters: ['*']
+      actions: [view, deploy, labels, preview, upgrade, enroll, upgradeHub]
+      applications: ['*']
+    shipping:
+      teams: [shipping]
+      groups: [development]
+      actions: [view, deploy]
+      applications: [tracking]
+    webhook:
+      users: ['hook:tracking']
+      groups: [development]
+      actions: [deploy]
+      applications: [tracking]

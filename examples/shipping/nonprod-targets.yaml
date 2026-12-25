@@ -1,0 +1,14 @@
+selector:
+  cluster_type: [edge, core, worker]
+  environment:
+    - lab
+    - lab-v2
+    - sandbox
+    - stage
+    - stage-v2
+    - qa
+    - qa-v2
+    - preview-standard
+    - canary
+    - canary-v2
+    - test

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: parcel-tracker
+description: Show the effective values of a delivery to each destination
+version: 1.4.2
+type: application

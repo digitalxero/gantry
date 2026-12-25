@@ -1,0 +1,224 @@
+/* A separate row keeps the study tools out of the site's and the console's hit targets. */
+.design-dock,
+.expand-dock {
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  background: #171c27;
+  color: white;
+  gap: 4px;
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+  font:
+    630 12px/1 Manrope,
+    sans-serif;
+  letter-spacing: -0.01em;
+}
+.design-dock {
+  height: calc(58px + env(safe-area-inset-bottom));
+  justify-content: center;
+  white-space: nowrap;
+  border-top: 1px solid #ffffff24;
+}
+.design-dock i {
+  height: 20px;
+  width: 1px;
+  background: #454a55;
+  margin: 0 12px;
+}
+.experience .expand-dock {
+  position: fixed;
+  bottom: 18px;
+  right: 18px;
+  padding: 12px 15px;
+  gap: 9px;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.design-dock button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #d1d5df;
+  font: inherit;
+  padding: 0 12px;
+  height: 35px;
+  border-radius: 8px;
+}
+.dock-options {
+  display: flex;
+  gap: 3px;
+}
+.dock-options button {
+  min-width: 33px;
+}
+.dock-options b {
+  font-weight: 780;
+  opacity: 0.7;
+}
+.design-dock button[aria-pressed='true'] {
+  background: #363e4f;
+  color: white;
+}
+.design-dock button:hover,
+.expand-dock:hover {
+  background: #414856;
+  color: white;
+}
+.dock-options button[aria-pressed='true'] {
+  background: white;
+  color: #182130;
+  font-weight: 780;
+}
+.dock-options button[aria-pressed='true'] :is(b, span) {
+  color: #182130;
+}
+.dock-options button[aria-pressed='false'] :is(b, span) {
+  color: #d1d5df;
+}
+.design-dock button:focus-visible,
+.expand-dock:focus-visible {
+  outline-color: #8bcbff;
+  outline-offset: 1px;
+}
+.design-dock > button:last-child {
+  padding: 0 8px;
+}
+.comparison {
+  --paper: #fff;
+  --ink: #162336;
+  --line: #dfe3ec;
+  --muted: #526174;
+  --round: 18px;
+  --control: 10px;
+  --accent-ink: #384356;
+  --sans: Manrope, sans-serif;
+  color-scheme: light;
+  font-family: var(--sans);
+}
+.concepts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.concept {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  overflow: hidden;
+  font-family: var(--sans);
+}
+.swatch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px;
+  background: var(--soft);
+}
+.concept .wordmark {
+  font-size: 24px;
+}
+.palette {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.palette span {
+  border-radius: 50%;
+  border: 1px solid #80808042;
+  width: 15px;
+  height: 15px;
+}
+.concept-text {
+  padding: 16px 20px 20px;
+}
+.concept-text h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+.concept-text h3 svg {
+  color: var(--accent-ink);
+}
+.concept-text small {
+  font-size: 12px;
+}
+.concept-text p {
+  font-size: 13px;
+  min-height: 45px;
+  margin: 8px 0 14px;
+  line-height: 1.5;
+}
+.concept .btn {
+  font-size: 13px;
+  min-height: 36px;
+  padding: 8px 14px;
+}
+@media (max-width: 910px) {
+  .design-dock button {
+    padding-inline: 9px;
+  }
+  .design-dock > button:first-child span {
+    display: none;
+  }
+  .design-dock i {
+    margin: 0 6px;
+  }
+}
+@media (max-width: 720px) {
+  .concepts {
+    grid-template-columns: 1fr;
+  }
+  .concept-text p {
+    min-height: 0;
+  }
+  .dock-options button:not([aria-pressed='true']) span {
+    display: none;
+  }
+  .dock-options button:not([aria-pressed='true']) b {
+    opacity: 1;
+  }
+}
+@media (max-width: 555px) {
+  .design-dock {
+    padding-inline: 4px;
+    gap: 3px;
+  }
+  .design-dock > button span {
+    display: none;
+  }
+  .design-dock i {
+    margin: 0 3px;
+  }
+  .design-dock button {
+    height: 36px;
+    min-width: 32px;
+    border-radius: 8px;
+    padding: 0 7px;
+  }
+  .dock-options button b {
+    font-size: 13px;
+  }
+  .concept .swatch,
+  .concept-text {
+    padding: 14px;
+  }
+  .concept .btn {
+    padding: 8px 11px;
+  }
+  .palette span {
+    width: 13px;
+    height: 13px;
+  }
+}
+@media (max-width: 380px) {
+  .design-dock .dock-options button span {
+    display: none;
+  }
+  .design-dock .dock-options button b {
+    opacity: 1;
+  }
+}

@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}
+data:
+  environment: {{ .Values.environment | quote }}
+  message: {{ .Values.message | quote }}
+  {{- if or .Values.workload.pinPort (semverCompare "<0.3.0-0" .Values.global.gantry.controllerVersion) }}
+  SERVER_PORT: '8080'
+  {{- end }}
