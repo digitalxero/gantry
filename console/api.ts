@@ -14,6 +14,7 @@ export type Cluster = {
   labelVersion: number
   version: string
   enrollment?: { trustDomain: string; id: string; issuedAt: number; expires: number }
+  updateVersion?: string
   candidates: Record<string, { image: string; sha256: string; gitlab?: boolean }> | null
   actions: string[]
   applications: Record<string, string[]>

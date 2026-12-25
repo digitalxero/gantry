@@ -1,0 +1,204 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+
+include:
+  - local: '.repo-policy/gitlab.yml'
+
+stages: [test, build, package, verify, install, release, deploy]
+
+.checks:
+  stage: test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+.go:
+  extends: .checks
+  image: docker.io/library/golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e
+  tags: [saas-linux-medium-amd64]
+  variables:
+    GOMAXPROCS: "4"
+    GOWORK: "off"
+  before_script:
+    - apt-get update -qq && apt-get install -y --no-install-recommends python3
+
+.node:
+  extends: .checks
+  image: docker.io/library/node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+  before_script:
+    - npm ci --no-audit --no-fund
+
+release:prepare:
+  extends: .go
+  variables:
+    GIT_DEPTH: "0"
+    GIT_STRATEGY: clone
+  script:
+    - python3 .repo-policy/release.py install
+    - export PATH="$(go env GOPATH)/bin:$PATH"
+    - git fetch --tags origin
+    - python3 -m unittest discover -s .repo-policy -p 'test_*.py' -v
+    - python3 .repo-policy/publish.py prepare
+    - python3 .repo-policy/tools.py security
+    - dist/release-tools/gitleaks git --redact .
+  artifacts:
+    expire_in: 14 days
+    paths: [dist/release/]
+
+beacon:
+  extends: .node
+  script:
+    - npm run typecheck
+    - npm test
+    - npm run build:console
+    - npm run build
+  artifacts:
+    expire_in: 1 day
+    paths:
+      - internal/gantry/web/console.js
+      - internal/gantry/web/console.css
+      - internal/gantry/web/licenses.txt
+      - dist/*.html
+      - dist/brands/
+
+go:check:
+  extends: .go
+  needs: [beacon]
+  script:
+    - go mod download
+    - go mod verify
+    - go vet -tags=integration,loadtest ./...
+    - go test -race -tags=loadtest -skip '^TestFleetLoad$' -count=1 ./...
+
+site:check:
+  extends: .node
+  tags: [saas-linux-medium-amd64]
+  needs: ["release:prepare", beacon]
+  script:
+    - npx playwright install --with-deps --only-shell chromium
+    - npm run test:ui
+    - node scripts/test-updates.mjs
+    - node scripts/site.mjs
+    - node scripts/test-site.mjs
+  artifacts:
+    expire_in: 14 days
+    paths: [dist/pages/]
+
+build:binaries:
+  extends: .go
+  stage: build
+  parallel:
+    matrix:
+      - TARGET: [linux-amd64, linux-arm64, darwin-amd64, darwin-arm64, windows-amd64]
+  needs: ["release:prepare", beacon]
+  script:
+    - python3 .repo-policy/publish.py binary --target "$TARGET"
+  artifacts:
+    name: "gantry-$TARGET"
+    expire_in: 7 days
+    paths: [dist/release/bin/]
+
+chart:
+  extends: .node
+  stage: package
+  needs:
+    - job: build:binaries
+      parallel:
+        matrix:
+          - TARGET: linux-amd64
+  script:
+    - apt-get update -qq && apt-get install -y --no-install-recommends python3 curl ca-certificates
+    - GANTRY_TOOLS_DIR=dist/tools python3 .repo-policy/tools.py helm
+    - cp dist/release/bin/gantry-linux-amd64 dist/gantry
+    - scripts/chart.sh
+
+package:linux:
+  extends: .go
+  stage: package
+  needs: ["release:prepare", "build:binaries"]
+  script:
+    - python3 .repo-policy/tools.py packaging
+    - export PATH="$PWD/dist/release-tools:$PATH"
+    - python3 .repo-policy/publish.py package
+  artifacts:
+    expire_in: 7 days
+    paths: [dist/release/unsigned/]
+
+.distribution:
+  extends: .go
+  before_script:
+    - apt-get update -qq && apt-get install -y --no-install-recommends python3 apt-utils binutils createrepo-c curl git gnupg openssl rpm
+    - python3 .repo-policy/tools.py packaging distribution helm
+    - export PATH="$PWD/dist/release-tools:$PATH" LC_ALL=C
+
+distribution:check:
+  extends: .distribution
+  stage: verify
+  needs: ["release:prepare", "build:binaries", "package:linux"]
+  script:
+    - python3 .repo-policy/publish.py rehearse
+  artifacts:
+    expire_in: 1 day
+    paths: [dist/release/trial/]
+
+.install:
+  extends: .checks
+  stage: install
+  needs: ["release:prepare", "distribution:check"]
+  script:
+    - bash .repo-policy/install.sh "$FORMAT"
+
+install:deb:
+  extends: .install
+  image: &debian docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+  variables:
+    FORMAT: deb
+
+install:rpm:
+  extends: .install
+  image: docker.io/rockylinux/rockylinux:9@sha256:7b2eba7b6bf1c5c93f343c5f03a582e4e32ffd7c19187010c6aa2a848bce295a
+  variables:
+    FORMAT: rpm
+
+# Use the stage barrier here. The signing job starts only after every check,
+# including the browser and clean package installs, has succeeded.
+release:tag:
+  extends: .distribution
+  stage: release
+  resource_group: release
+  environment:
+    name: release
+    action: prepare
+  variables:
+    GIT_DEPTH: "0"
+    GIT_STRATEGY: clone
+  rules: &publish
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api")'
+  script:
+    - python3 .repo-policy/publish.py publish
+  artifacts:
+    expire_in: never
+    paths:
+      - dist/release/plan.json
+      - dist/release/changelog.yml
+      - dist/release/*.md
+      - dist/release/published/
+
+site:deploy:
+  stage: deploy
+  image: *debian
+  resource_group: pages
+  rules: *publish
+  dependencies: ["site:check"]
+  environment:
+    name: pages
+    url: $CI_PAGES_URL
+  script:
+    - mv dist/pages public
+    - test -s public/index.html
+  pages:
+    publish: public

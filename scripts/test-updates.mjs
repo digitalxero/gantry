@@ -52,7 +52,11 @@ const fleet = {
     applications: { tracking: ['view', 'deploy'] },
     incomplete: [],
     installed: { tracking: { revision: 'a'.repeat(40) } },
-    candidates: i === 3 ? {} : { '0.2.0': { gitlab: true, image: target.image, sha256: 'e'.repeat(64) } },
+    updateVersion: i === 3 ? undefined : '0.2.0',
+    candidates:
+      i === 3
+        ? { '0.1.0': { image: digest('b'), sha256: 'b'.repeat(64) } }
+        : { '0.2.0': { gitlab: true, image: target.image, sha256: 'e'.repeat(64) } },
   })),
 }
 await mkdir('test-results/runtime', { recursive: true })
@@ -95,7 +99,9 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
   await page.goto(root)
+  await expect(page.getByRole('button', { name: /Review updates/ })).toContainText('4 controllers')
   await page.getByRole('button', { name: /Review updates/ }).click()
+  await expect(page.getByText('→ 0.1.0 available')).toHaveCount(0)
   await expect(button('Review hub upgrade')).toBeVisible()
   await check()
   await page.evaluate(() => document.fonts.ready)

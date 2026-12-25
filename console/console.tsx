@@ -37,7 +37,7 @@ import {
 import { DeliveryPanel, strategyName } from './delivery'
 import { Brand, FilterBar, Login, Modal, YamlDialog } from './components'
 import { Comparison, ControllerDialog, DeployDialog, LabelsDialog } from './dialogs'
-import { candidateVersions, UpdateNotice, useUpdates, Management } from './updates'
+import { UpdateNotice, useUpdates, Management } from './updates'
 import './console.css'
 
 const pages: { name: string; icon: LucideIcon }[] = [
@@ -239,7 +239,7 @@ function App() {
         ) : (
           <UpdateNotice
             updates={updates}
-            count={clusters.filter((c) => candidateVersions(c).length > 0).length}
+            count={clusters.filter((c) => c.updateVersion).length}
             open={() => setPage('Controllers')}
           />
         )}
@@ -415,9 +415,7 @@ function App() {
                     </div>
                     <div>
                       <code>{c.version || '—'}</code>
-                      {candidateVersions(c).length > 0 && (
-                        <small className="good">→ {candidateVersions(c)[0]} available</small>
-                      )}
+                      {c.updateVersion && <small className="good">→ {c.updateVersion} available</small>}
                       <small>{plural(Object.keys(c.installed).length, 'managed app')}</small>
                     </div>
                     {c.actions.some((a) => a === 'preview' || a === 'upgrade' || a === 'enroll') && (

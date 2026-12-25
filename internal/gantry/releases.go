@@ -123,6 +123,25 @@ func newer(target, current string) bool {
 	return err == nil && to.GreaterThan(from)
 }
 
+// Keep rollback and prerelease pins available for a deliberate preview, but
+// only advertise a newer stable version as an update.
+func controllerUpdate(current string, candidates map[string]*candidate) string {
+	best := current
+	for v := range candidates {
+		if newer(v, best) {
+			best = v
+		}
+	}
+	if best == current {
+		return ""
+	}
+	return best
+}
+
+func controllerPlatform(name string) bool {
+	return name == "gantry-linux-amd64" || name == "gantry-linux-arm64"
+}
+
 func binaryName() string {
 	name := "gantry-" + runtime.GOOS + "-" + runtime.GOARCH
 	if runtime.GOOS == "windows" {

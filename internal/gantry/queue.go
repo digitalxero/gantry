@@ -135,7 +135,7 @@ func (h *hub) next(r *http.Request, id string) (any, error) {
 		info.Candidates = map[string]*candidate{}
 	}
 	if info.ReleaseBinary != "" {
-		if (info.ReleaseBinary != "gantry-linux-amd64" && info.ReleaseBinary != "gantry-linux-arm64") || len(info.Candidates) != 0 {
+		if !controllerPlatform(info.ReleaseBinary) || len(info.Candidates) != 0 {
 			return nil, problem(400, "invalid release platform")
 		}
 		if rel := h.updates.latest(); rel != nil && newer(rel.Version, info.Version) {

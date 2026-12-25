@@ -1,0 +1,46 @@
+name: gantry
+arch: "${GANTRY_ARCH}"
+platform: linux
+version: "${GANTRY_VERSION}"
+version_schema: none
+release: "${GANTRY_REVISION}"
+section: admin
+priority: optional
+maintainer: Dj Gilcrease <digitalxero@gmail.com>
+vendor: DigitalXero
+homepage: https://gitlab.com/digitalxero/gantry
+license: MIT
+description: |
+  Push-driven GitOps for Kubernetes fleets
+  Includes the Gantry hub, Beacon management console, cluster controller
+  and command-line tools. Configure hub or controller before starting.
+depends:
+  - ca-certificates
+  - git
+contents:
+  - src: gantry
+    dst: /usr/bin/gantry
+    file_info:
+      mode: 0755
+  - src: gantry@.service
+    dst: /usr/lib/systemd/system/gantry@.service
+    file_info:
+      mode: 0644
+  - dst: /etc/gantry
+    type: dir
+    file_info:
+      mode: 0755
+  - src: doc/
+    dst: /usr/share/doc/gantry/
+    type: tree
+deb:
+  signature:
+    method: debsign
+    type: origin
+    key_file: "${GANTRY_NFPM_KEY}"
+rpm:
+  signature:
+    key_file: "${GANTRY_NFPM_KEY}"
+  buildhost: digitalxero
+  group: System Environment/Daemons
+  summary: Push-driven GitOps for Kubernetes fleets

@@ -1,0 +1,86 @@
+<div class="harbor">
+  {{header}}
+  <main id="main">
+    <div class="wrap intro">
+      <h1>Every cluster in sight.</h1>
+      <p>Deploy from Git to Kubernetes by label. Follow a release to its last healthy cluster, and preview controller upgrades before they change a single workload.</p>
+      <div class="actions">
+        <a class="button primary" href="#install">{{downloadIcon}} Get Gantry {{tag}}</a>
+        <a class="button glass" href="demo.html#/beacon/clusters?label=environment=dev">{{compass}} Explore the demo</a>
+      </div>
+    </div>
+  </main>
+</div>
+
+<section aria-label="How Gantry works" class="principles" id="platform">
+  <div class="wrap columns">
+    <a href="operations.html">
+      {{network}}
+      <span><strong>Independent controllers</strong>Give each cluster its own controller, permissions and upgrade schedule.</span>
+    </a>
+    <a href="updates.html">
+      {{diff}}
+      <span><strong>Upgrade previews</strong>Catch a lost environment variable by rendering every installed chart twice.</span>
+    </a>
+    <a href="progressive-delivery.html">
+      {{radio}}
+      <span><strong>Push to deploy</strong>Start with a signed webhook. Gate promotion on the new version’s error rate.</span>
+    </a>
+  </div>
+</section>
+<section class="wrap split" aria-labelledby="focus">
+  <div>
+    <p class="eyebrow">The Beacon console</p>
+    <h2 id="focus">One fleet. <br>One cluster at a time.</h2>
+    <p>Release an app to every cluster labeled <code>environment=dev</code>. When it’s time to change a controller, preview just <code>dev-1</code>. Production stays on its current version.</p>
+    <p>Manage the hub and interface separately. Each upgrade has its own permission and confirmation.</p>
+    <a class="more" href="updates.html">Walk through an upgrade {{arrow}}</a>
+  </div>
+  <figure>
+    <a href="beacon-console.png"><img src="beacon-console.png" alt="Beacon management panel with the current and available versions and separate actions for five controllers" loading="lazy"></a>
+    <figcaption>Beacon with simulated release data · <a href="demo.html#/beacon/clusters">Try the interactive design demo</a></figcaption>
+  </figure>
+</section>
+<section class="install" id="install" aria-labelledby="get">
+  <div class="wrap">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Open source · MIT</p>
+        <h2 id="get">Install Gantry <span>{{tag}}</span></h2>
+      </div>
+      <a class="more" href="{{release}}">Release notes {{external}}</a>
+    </div>
+    <p>One executable runs the hub, console and cluster controller. This early release includes <a href="readiness.html">tested capabilities and known limits</a>.</p>
+    <div class="distribution">
+      <div class="picker">
+        <h3>Standalone binary</h3>
+        <div class="fields">
+          <label>System<select id="system"><option value="linux">Linux</option><option value="darwin">macOS</option><option value="windows">Windows</option></select></label>
+          <label>Architecture<select id="arch"><option value="amd64">x86-64</option><option value="arm64">ARM64</option></select></label>
+        </div>
+        <a class="button primary" id="binary" href="{{downloads}}/gantry-linux-amd64">{{downloadIcon}} <span>gantry-linux-amd64</span></a>
+        <p class="meta"><a id="checksum" href="{{downloads}}/gantry-linux-amd64.sha256">SHA-256</a> · <a href="packages.html#get-a-signed-release">Verify the signature</a></p>
+      </div>
+      <div class="formats">
+        <div><h3>Helm</h3><p>Includes the image digest for this release.</p>
+          <a href="{{downloads}}/gantry-{{version}}.tgz">Chart</a> · <a href="{{downloads}}/hub-values.yaml">Hub values</a> · <a href="{{downloads}}/controller-values.yaml">Controller values</a>
+        </div>
+        <div><h3>Linux packages</h3><p><a href="packages.html#debian-and-ubuntu">APT</a> and <a href="packages.html#rocky-linux-and-fedora">DNF</a> repositories or direct downloads.</p>
+        <div class="links">
+          <span>x86-64 &nbsp; <a href="{{downloads}}/gantry_{{version}}-1_amd64.deb">DEB</a> · <a href="{{downloads}}/gantry-{{version}}-1.x86_64.rpm">RPM</a></span>
+          <span>ARM64 &nbsp; <a href="{{downloads}}/gantry_{{version}}-1_arm64.deb">DEB</a> · <a href="{{downloads}}/gantry-{{version}}-1.aarch64.rpm">RPM</a></span>
+        </div></div>
+        <div><h3>Container</h3>
+          <p>Linux amd64 and arm64 · <a href="packages.html#container-image">Verify the digest</a></p>
+          <div class="command"><code>docker pull registry.gitlab.com/digitalxero/gantry:{{tag}}</code><button type="button" data-copy aria-label="Copy Docker command">Copy</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="links evidence"><a href="{{downloads}}/SHA256SUMS">Checksums</a><a href="{{downloads}}/SHA256SUMS.asc">Signature</a><a href="{{downloads}}/gantry.asc">OpenPGP key</a><a href="{{downloads}}/cosign.pub">Cosign key</a><a href="{{downloads}}/provenance.json">Build details</a></div>
+  </div>
+</section>
+<section id="guides" class="wrap guides" aria-labelledby="learn">
+  <p class="eyebrow">Documentation</p>
+  <h2 id="learn">Run your first fleet.</h2>
+  <div class="guide-list">{{guides}}</div>
+</section>

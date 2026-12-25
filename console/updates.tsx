@@ -28,7 +28,11 @@ type Updates = {
 export function candidateVersions(c: Cluster) {
   return Object.keys(c.candidates ?? {})
     .filter((v) => v !== c.version)
-    .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+    .sort((a, b) => {
+      if (a === c.updateVersion) return -1
+      if (b === c.updateVersion) return 1
+      return b.localeCompare(a, 'en', { numeric: true })
+    })
 }
 
 export function useUpdates(active: boolean) {

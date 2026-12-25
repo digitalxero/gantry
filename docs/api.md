@@ -98,6 +98,18 @@ The sandbox is preview-only. In an installation with upgrades enabled, an author
 
 A cluster has to be online and idle. The preview must be current, less than ten minutes old and tied to the same candidate. An unfinished apply blocks it. This API addresses exactly one cluster. Track the resulting job through `GET /api/v1/fleet`.
 
+## Check for Gantry updates
+
+```sh
+gantry_request GET updates | jq '{current,latest,available,mode,allowed,checked}'
+gantry_request POST updates/check --data '{}'
+gantry_request GET fleet | jq '.clusters[] | {id,version,updateVersion}'
+```
+
+A user with fleet visibility can read the hub's cached result and request a refresh. Manual checks are limited to one per hub replica every 30 seconds. Inspect `checked` and `latest`. A missing latest version can indicate disabled checks, a check in progress or a verification failure. A cluster's `updateVersion` identifies a newer stable candidate visible to this operator. Earlier pins remain available in `candidates` for explicit previews.
+
+For a [management upgrade](updates.md), `POST /api/v1/updates/hub` requires global `upgradeHub` permission and an enabled installation mode. Send the reviewed `current`, `version` (from `latest`), `image` and `confirm` set to `"hub"`. Kubernetes also requires `uid`, `generation` and `baseImage` from the reviewed workload's `uid`, `generation` and `image`. A conflict (409) requires another review. An accepted request starts the operation. Observe `workload` for the rolling update or `installation.state` for binary replacement and restart instructions. Verify the new `current` version after completion. This endpoint leaves every controller unchanged.
+
 ## 5. Edit a label
 
 ```sh

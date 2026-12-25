@@ -1,0 +1,34 @@
+version: '3'
+
+tasks:
+  tools:
+    desc: Install svu, chglog and the pinned Linux release tools
+    cmds:
+      - python3 .repo-policy/release.py install
+      - python3 .repo-policy/tools.py packaging distribution helm security
+
+  version:next:
+    desc: Calculate the next semantic version
+    cmds: [python3 .repo-policy/release.py next]
+
+  prepare:
+    desc: Generate version and changelog in dist/release without tagging
+    cmds: [python3 .repo-policy/publish.py prepare]
+
+  binaries:
+    desc: Cross-compile all five platform executables
+    deps: [prepare, ':console']
+    cmds:
+      - python3 .repo-policy/publish.py binary
+
+  packages:
+    desc: Build and compare two runs of nFPM for both Linux architectures
+    deps: [binaries]
+    cmds:
+      - PATH="$PWD/dist/release-tools:$PATH" python3 .repo-policy/publish.py package
+
+  rehearse:
+    desc: Exercise signing and the OCI push with disposable keys and a local registry
+    deps: [packages]
+    cmds:
+      - PATH="$PWD/dist/release-tools:$PATH" python3 .repo-policy/publish.py rehearse

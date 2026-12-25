@@ -175,3 +175,15 @@ func TestReleaseBoundaries(t *testing.T) {
 	require.NoError(t, releaseRedirect(r, nil))
 	assert.Empty(t, r.Header.Get("PRIVATE-TOKEN"))
 }
+
+func TestControllerUpdateKeepsPinsOutOfNotifications(t *testing.T) {
+	pins := map[string]*candidate{"1.9.0": {}, "1.10.0": {}, "1.11.0-rc.1": {}}
+	assert.Equal(t, "1.10.0", controllerUpdate("1.9.0", pins))
+	assert.Equal(t, "1.10.0", controllerUpdate("1.10.0-rc.2", pins))
+	assert.Empty(t, controllerUpdate("1.10.0", pins))
+	assert.Empty(t, controllerUpdate("1.12.0", pins))
+	assert.Empty(t, controllerUpdate("1.0.0", nil))
+	assert.True(t, controllerPlatform("gantry-linux-amd64"))
+	assert.True(t, controllerPlatform("gantry-linux-arm64"))
+	assert.False(t, controllerPlatform("gantry-darwin-arm64"))
+}

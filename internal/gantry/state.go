@@ -38,6 +38,7 @@ type clusterState struct {
 	Generation        int64                   `json:"generation"`
 	Version           string                  `json:"version"`
 	Candidates        map[string]*candidate   `json:"candidates"`
+	UpdateVersion     string                  `json:"updateVersion,omitempty"`
 	SeenAt            int64                   `json:"seenAt"`
 	Queued            int64                   `json:"queued"`
 	Completed         int64                   `json:"completed"`
@@ -291,6 +292,7 @@ func (h *hub) fleet(r *http.Request, who identity) (any, error) {
 			if !slices.Contains(c.Actions, "preview") && !slices.Contains(c.Actions, "upgrade") {
 				c.Candidates = nil
 			}
+			c.UpdateVersion = controllerUpdate(c.Version, c.Candidates)
 			if h.config.ControllerTLS.managed() && allApps && h.fullScope(who, "enroll", c) {
 				c.Actions = append(c.Actions, "enroll")
 				c.Enrollment, err = h.enrollment(ctx, tx, id)

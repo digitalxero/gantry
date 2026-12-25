@@ -6,6 +6,8 @@ Deploy a Git revision to a group of Kubernetes clusters. Preview a controller up
 
 Gantry is an **early product build**. It runs a Go hub, a Beacon web console and outbound cluster controllers. A signed GitHub push or an approved plan delivers work. A label change by itself never redeploys an app.
 
+[Project site](https://digitalxero.gitlab.io/gantry/) · [Latest downloads](https://gitlab.com/digitalxero/gantry/-/releases/permalink/latest) · [Install and verify](docs/packages.md) · [Update Gantry](docs/updates.md)
+
 ## Try it locally
 
 On Linux, use Go 1.27, Node 24, npm, [Task](https://taskfile.dev/), Git, OpenSSL and Docker or a compatible Podman CLI.
@@ -31,14 +33,14 @@ To deploy across multiple environment names, run `task sandbox:shipping`. The [S
 
 - The **hub** authenticates people through OpenID Connect, SAML or operator tokens. Roles grant actions by team, application, group and cluster. Production status is independent of editable labels.
 - **[cloud-db](https://pkg.go.dev/go.digitalxero.dev/cloud-db@v0.1.0)** stores plans, sessions, per-service queues, leases, installed revisions and audit records. Choose PostgreSQL, Aurora PostgreSQL, Aurora DSQL or Spanner with its PostgreSQL dialect by [connection URL](docs/operations.md#choose-the-database).
-- The **controller** has local Git bindings and Kubernetes permissions. It verifies the commit, renders Helm charts with ordered values, dry-runs all resources, applies changes and waits for workload readiness. The hub never needs a kubeconfig.
+- The **controller** has local Git bindings and Kubernetes permissions. It verifies the commit, renders Helm charts with ordered values, dry-runs all resources, applies changes and waits for workload readiness. The hub never needs credentials for a managed cluster. With management upgrades enabled it can patch its own StatefulSet.
 - **Concurrent deployments** run one job per application per cluster. Fifty services can roll out together. Another revision of the same service waits its turn. A controller upgrade requires the whole cluster to be idle.
 - **[Controller authentication](docs/operations.md#controller-mutual-tls)** requires mutual TLS 1.3 or newer. The hub checks that the certificate and bearer token identify the same registered cluster. Route the controller Service over TCP 8443 with TLS passthrough.
 - **[Certificate management](docs/controller-pki.md)** is built into the hub. Enroll a controller through Beacon or the CLI. For external PKIs, use cert-manager, a mounted Secret or the Secrets Store CSI driver. [Provider examples](docs/controller-pki.md#external-pkis) cover AWS, Google Cloud and Azure.
 - **[Delivery timing](docs/load-testing.md)** tracks the first, median, p95, p99 and last validated destination for each release. Open a deployment in **Deliveries** to see its fleet totals, stage timings and any outstanding work. The [local benchmark](docs/benchmarks/README.md) includes measured rollbacks and an offline report.
 - **[Progressive delivery](docs/progressive-delivery.md)** supports an opt-in A/B cohort or a blue/green traffic switch. The previous version stays up while Prometheus checks the candidate under load. See the [HTTP error rate example](examples/rollout/hub.yaml).
 - **[Rollout autoscaling](docs/autoscaling.md)** keeps one KEDA or HPA target per service and cluster. Gantry divides demand across A/B cohorts, warms the candidate before cutover and restores capacity before rollback.
-- **Upgrade previews** compare the active renderer with an operator-approved candidate. Any rendered change blocks the rollout. A clean review can authorize only the named controller Deployment.
+- **[Upgrade previews](docs/updates.md)** compare the active renderer with a signed GitLab release or an operator-pinned candidate. Any rendered change blocks the rollout. A clean review can authorize only the named controller Deployment.
 
 For your own database, run `dist/gantry migrate -config hub.yaml` with the schema owner, then `dist/gantry check-db -config hub.yaml` with the runtime identity. The [database guide](docs/operations.md#choose-the-database) includes URL formats and permissions.
 
@@ -70,6 +72,8 @@ See [architecture and failure handling](docs/architecture.md), [installation and
 | `GANTRY_KIND_PKI=csi task e2e` | Exercise the Azure CSI overlay and file rotation with a local test provider. |
 | `task e2e:helm` | Repeat the rollout with separate Helm 4.2.4 and 4.3.3 builds using a chart that reads Helm capabilities. |
 | `task sandbox:verify` | Exercise both local guides through approval, apply and a second preview. |
+| `task site` | Generate and test the Pages site, guides, interactive demo and Beacon update workflow. |
+| `task release:rehearse` | Test signed binary, package, Helm and OCI distribution with temporary keys. See [releasing Gantry](.repo-policy/RELEASING.md). |
 | `task prototype` | Build the [original four design directions](design/study.md) and the offline Beacon study. |
 
 The integration suite uses PostgreSQL, the Spanner emulator and the Aurora DSQL driver against a local PostgreSQL endpoint. Live cloud behavior, multi-zone recovery and real controller version migrations remain [release gates](docs/readiness.md).

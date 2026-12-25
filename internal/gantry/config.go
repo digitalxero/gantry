@@ -484,6 +484,9 @@ func (c *controllerConfig) validate(load bool) error {
 		if !nameOK(u.Namespace) || !nameOK(u.Deployment) || !nameOK(u.Container) || len(u.Candidates) == 0 && !u.GitLab || len(u.Candidates) > 32 || u.GitLab && len(u.Candidates) > 0 {
 			return errors.New("upgrade requires namespace, deployment, container and either gitlab or pinned candidates")
 		}
+		if load && u.GitLab && !controllerPlatform(binaryName()) {
+			return errors.New("GitLab controller upgrades require Linux amd64 or arm64")
+		}
 		for v, release := range u.Candidates {
 			if len(v) > 128 || !releaseVersion.MatchString(v) || release == nil || len(release.Image) > 512 || !imageRef.MatchString(release.Image) || !checksum.MatchString(release.SHA256) || !filepath.IsAbs(release.Binary) {
 				return fmt.Errorf("candidate %q needs a release version, digest-pinned image, absolute binary path and SHA-256", v)

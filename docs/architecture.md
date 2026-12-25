@@ -26,7 +26,7 @@ flowchart LR
   c2 -->|On demand| source
 ```
 
-The browser talks only to the hub. Each controller initiates its own connections to the hub, Git and its local Kubernetes API. The hub never receives a kubeconfig, Git access token or rendered manifest.
+The browser talks only to the hub. Each controller initiates its own connections to the hub, Git and its local Kubernetes API. The hub never receives a managed cluster kubeconfig, Git access token or rendered manifest. With [signed updates](updates.md), the hub reads release metadata from GitLab and has a projected token for its local StatefulSet. Controllers verify the signature and fetch their own candidate binary only on a preview or approval.
 
 ## Controller identity
 

@@ -1,5 +1,8 @@
 version: '3'
 
+includes:
+  release: .repo-policy/Taskfile.yml
+
 vars:
   VERSION: '{{.VERSION | default "0.1.0-dev"}}'
   BIN: '{{.ROOT_DIR}}/dist'
@@ -280,9 +283,24 @@ tasks:
       - docker build -t '{{.IMAGE}}' .
       - docker run --rm --pull=never '{{.IMAGE}}' version
 
+  site:
+    desc: Build and check GitLab Pages, the interactive demo and upgrade flows
+    deps: [console, prototype, release:prepare]
+    cmds:
+      - node scripts/test-updates.mjs
+      - node scripts/site.mjs
+      - node scripts/test-site.mjs
+
+  policy:check:
+    desc: Check new commit subjects and the release guard tests
+    cmds:
+      - python3 .repo-policy/check.py
+      - python3 -m unittest discover -s .repo-policy -p 'test_*.py' -v
+
   check:
     desc: Run unit tests, build the product and chart, then test the offline study
     cmds:
       - task: test
       - task: chart
       - task: test:ui
+      - node scripts/test-updates.mjs
