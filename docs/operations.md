@@ -184,6 +184,8 @@ The chart uses two replicas by default, a disruption budget and preferred spread
 
 ## Bind an application
 
+For an existing Argo CD workload, follow [Migrate from Argo CD](migrate-from-argo-cd.md) before choosing a namespace or enabling a webhook.
+
 The hub holds the repository identity, full branch ref and selector. Each destination configures its own URL, namespace, chart directory and ordered values paths. The repository and ref must agree. Later values override earlier ones. The application ID is the Helm release name. Use [the Shipping example](../examples/shipping/README.md) for a project spanning multiple environments.
 
 Use a trusted repository. A permitted workload can run code in its namespace. Enforce workload, image and service-account policy at Kubernetes admission. The controller accepts ConfigMaps, Services, Deployments, StatefulSets, DaemonSets, HorizontalPodAutoscalers and PodDisruptionBudgets. Vendor dependencies. Avoid Helm hooks, live lookups, cluster-scoped resources, Secrets and resource deletion. See [execution limits](architecture.md#workload-execution).

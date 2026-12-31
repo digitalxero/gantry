@@ -27,6 +27,7 @@ await mkdir(out, { recursive: true })
 const guides = [
   ['packages', 'Install and verify', 'docs/packages.md'],
   ['start', 'Local sandbox', 'README.md'],
+  ['migrate-from-argo-cd', 'Migrate from Argo CD', 'docs/migrate-from-argo-cd.md'],
   ['operations', 'Run a fleet', 'docs/operations.md'],
   ['updates', 'Upgrade Gantry', 'docs/updates.md'],
   ['controller-pki', 'Controller certificates', 'docs/controller-pki.md'],

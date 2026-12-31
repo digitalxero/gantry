@@ -29,6 +29,10 @@ The hub issues and renews its own controller-channel certificates by default. Th
 
 To deploy across multiple environment names, run `task sandbox:shipping`. The [Shipping example](examples/shipping/README.md) selects two workers by `project=lab`, keeps their environment-specific values and excludes an edge cluster.
 
+## Migrating from Argo CD
+
+Follow the [Argo CD migration guide](docs/migrate-from-argo-cd.md) to translate an ApplicationSet selector, preserve Helm values order and rehearse a one-cluster cutover. Gantry requires separate resources for the pilot. Keep the original workload available for rollback.
+
 ## How it works
 
 - The **hub** authenticates people through OpenID Connect, SAML or operator tokens. Roles grant actions by team, application, group and cluster. Production status is independent of editable labels.
