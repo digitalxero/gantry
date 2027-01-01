@@ -31,7 +31,7 @@ gantry_request POST targets --data '{
 
 Omit `application` to query the visible fleet without an application filter. `selector` is a YAML **string** in JSON. Distinct keys narrow the search. Values for one key are alternatives. A single cluster can be selected with `selector: {cluster: dev-0}`. The same rules apply in the console, approval flow and push configuration.
 
-A query returns only visible destinations. A plan rejects the whole release if the intersection of both selectors includes any destination outside the caller's deployment scope.
+A query returns only visible destinations. An application the caller cannot view on any cluster answers like an unknown one. A plan rejects the whole release if the intersection of both selectors includes any destination outside the caller's deployment scope.
 
 ## 2. Inspect the current controller
 
@@ -125,7 +125,7 @@ Use JSON `null` for deletion. The built-in `cluster` key is read-only. A label c
 
 ## Responses and operational endpoints
 
-Times are milliseconds since the Unix epoch. Success responses use HTTP 200. A release receipt contains `release`, `clusters` and `duplicate`. Before role filtering, the fleet response includes the latest 50 jobs, any older service or maintenance queue heads still awaiting completion, and the latest 40 audit events per cluster. A release ID remains queryable after it drops out of that view.
+Times are milliseconds since the Unix epoch. Success responses use HTTP 200. A release receipt contains `release`, `clusters` and `duplicate`. Before role filtering, the fleet response includes the latest 50 jobs, any older service or maintenance queue heads still awaiting completion, and the latest 40 audit events per cluster. Each audit event has an `id` that is unique within its cluster. A release ID remains queryable after it drops out of that view.
 
 | Status | Action |
 | --- | --- |

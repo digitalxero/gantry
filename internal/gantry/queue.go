@@ -183,6 +183,10 @@ func (h *hub) next(r *http.Request, id string) (any, error) {
 		select {
 		case <-r.Context().Done():
 			return nil, r.Context().Err()
+		case <-h.stopping:
+			// Nothing was leased. Release the receiver now so it reconnects
+			// to another replica instead of holding the drain period open.
+			return nil, nil
 		case <-deadline.C:
 			return nil, nil
 		case <-expiry:

@@ -27,7 +27,10 @@ import (
 var web embed.FS
 
 type hub struct {
-	updates     updateService
+	updates updateService
+	// Closed when the process is asked to stop. Held receives return
+	// early; work that was already accepted keeps its own request context.
+	stopping    <-chan struct{}
 	pushSlots   chan struct{}
 	jobWrites   chan struct{}
 	leaseWrites chan struct{}
@@ -83,7 +86,7 @@ func runHub(ctx context.Context, cfg *hubConfig) error {
 	const leaseWriters = 5
 	const otherWriters = 3
 	h := &hub{
-		config: cfg, credentials: credentials, wakes: map[string]*wakeup{},
+		config: cfg, credentials: credentials, wakes: map[string]*wakeup{}, stopping: ctx.Done(),
 		pushSlots:   make(chan struct{}, 3),
 		leaseWrites: make(chan struct{}, leaseWriters),
 		jobWrites:   make(chan struct{}, clouddb.DefaultMaxOpenConns-leaseWriters-otherWriters),
@@ -126,10 +129,18 @@ func serve(ctx context.Context, addr string, handler http.Handler) error {
 	return serveListener(ctx, listener, handler, nil)
 }
 
+// How long an accepted request may keep running after a stop signal.
+const drainPeriod = 10 * time.Second
+
 func serveListener(ctx context.Context, listener net.Listener, handler http.Handler, mtls *tls.Config) error {
+	// The stop signal closes the listener. It must not cancel requests that
+	// were already accepted, or the drain period could never let a receipt,
+	// lease renewal or webhook commit. Abandon them only when it runs out.
+	requests, abandon := context.WithCancel(context.WithoutCancel(ctx))
+	defer abandon()
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 45 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 32 << 10,
-		BaseContext: func(net.Listener) context.Context { return ctx }}
+		BaseContext: func(net.Listener) context.Context { return requests }}
 	transport := "http"
 	if mtls != nil {
 		transport = "mtls"
@@ -146,9 +157,10 @@ func serveListener(ctx context.Context, listener net.Listener, handler http.Hand
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		stop, cancel := context.WithTimeout(context.Background(), drainPeriod)
 		defer cancel()
 		if err := server.Shutdown(stop); err != nil {
+			abandon()
 			_ = server.Close()
 			return err
 		}
@@ -272,11 +284,15 @@ func (h *hub) serveEndpoint(fn endpoint, kind endpointKind) http.HandlerFunc {
 			output, err = fn(w, r)
 		}
 		if err != nil {
-			if r.Context().Err() != nil {
-				return
-			}
 			var issue *httpError
-			if !errors.As(err, &issue) {
+			switch {
+			case errors.As(err, &issue):
+			case r.Context().Err() != nil:
+				// The caller left or the drain period ended. An unwritten
+				// response defaults to 200 with no body, which a controller
+				// or webhook sender would take for a committed request.
+				issue = &httpError{503, "request cancelled"}
+			default:
 				code := h.db.SQLState(err)
 				slog.Error("request failed", "handler", r.Pattern, "class", fmt.Sprintf("%T", err), "sqlstate", code)
 				issue = &httpError{503, "service unavailable"}

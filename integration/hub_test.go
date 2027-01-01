@@ -241,6 +241,12 @@ func (h *harness) accessAndReview() {
 	for _, c := range v["clusters"].([]any) {
 		assert.Empty(t, c.(document)["actions"])
 	}
+	// A hidden application answers like an unknown one and shares no policy.
+	scope := "selector: {environment: dev}"
+	h.do("POST", h.primary+"/api/v1/targets", h.observer, document{"application": "tracking", "selector": scope}, nil, 200)
+	hidden, _ := h.do("POST", h.primary+"/api/v1/targets", h.observer, document{"application": "gateway", "selector": scope}, nil, 400)
+	unknown, _ := h.do("POST", h.primary+"/api/v1/targets", h.observer, document{"application": "absent", "selector": scope}, nil, 400)
+	assert.Equal(t, unknown, hidden)
 	headers := map[string]string{"Origin": h.primary}
 	_, res := h.do("POST", h.primary+"/api/v1/login", h.operator, document{}, headers, 200)
 	require.Len(t, res.Cookies, 1)

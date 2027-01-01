@@ -235,6 +235,9 @@ type jobView struct {
 	Finished    int64           `json:"finished"`
 }
 type eventView struct {
+	// Stable across polls, so a client can keep one entry open while
+	// newer events arrive above it.
+	ID          string          `json:"id"`
 	Cluster     string          `json:"cluster"`
 	Actor       string          `json:"actor"`
 	Action      string          `json:"action"`
@@ -364,7 +367,7 @@ func (h *hub) auditHistory(ctx context.Context, tx *sql.Tx, who identity, v *fle
 	if c != nil {
 		id = c.ID
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT actor,action_name,app,release_id,details,created FROM gantry_audit
+	rows, err := tx.QueryContext(ctx, `SELECT event_id,actor,action_name,app,release_id,details,created FROM gantry_audit
 		WHERE cluster_id=$1 ORDER BY event_id DESC LIMIT 40`, id)
 	if err != nil {
 		return err
@@ -373,7 +376,7 @@ func (h *hub) auditHistory(ctx context.Context, tx *sql.Tx, who identity, v *fle
 	for rows.Next() {
 		e := eventView{Cluster: id}
 		var details string
-		if err = rows.Scan(&e.Actor, &e.Action, &e.Application, &e.Release, &details, &e.Created); err != nil {
+		if err = rows.Scan(&e.ID, &e.Actor, &e.Action, &e.Application, &e.Release, &details, &e.Created); err != nil {
 			return err
 		}
 		if c == nil {
