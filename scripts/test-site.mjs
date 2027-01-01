@@ -2,6 +2,7 @@ import { chromium, expect } from '@playwright/test'
 import { AxeBuilder } from '@axe-core/playwright'
 import assert from 'node:assert/strict'
 import { readdir, mkdir } from 'node:fs/promises'
+import { testSiteAnalytics } from './test-site-analytics.mjs'
 
 const browser = await chromium.launch()
 const host = 'https://gantry.example.test/'
@@ -9,6 +10,7 @@ const pages = await readdir('dist/pages')
 const shots = 'test-results/site'
 await mkdir(shots, { recursive: true })
 try {
+  await testSiteAnalytics(browser)
   const context = await browser.newContext({
     viewport: { width: 1440, height: 990 },
     reducedMotion: 'reduce',
