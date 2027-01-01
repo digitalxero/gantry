@@ -117,7 +117,7 @@ function App() {
       window.removeEventListener('focus', focus)
     }
   }, [refresh, pending, state, refreshing])
-  if (state === 'login') return <Login onSignIn={refresh} />
+  if (state === 'login') return <Login onSignIn={refresh} problem={error} />
   if (!fleet)
     return (
       <main className="login">
@@ -439,8 +439,8 @@ function App() {
             {page === 'Audit log' &&
               (events.length ? (
                 <section className="panel">
-                  {events.map((e, i) => (
-                    <details key={e.created + '-' + e.cluster + i} className="event">
+                  {events.map((e) => (
+                    <details key={e.cluster + '/' + e.id} className="event">
                       <summary>
                         <strong>{e.action}</strong>
                         <span>{e.cluster || 'Management'}</span>

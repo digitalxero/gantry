@@ -52,6 +52,7 @@ export type Job = {
   }
 }
 export type Event = {
+  id: string
   cluster: string
   actor: string
   action: string
@@ -88,6 +89,7 @@ export type Review = {
   id: string
   application: string
   revision: string
+  selector: string
   targets: { id: string; current: string; production: boolean; labels: Labels }[]
   excluded: Record<string, string>
   rules: Rules

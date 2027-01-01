@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Braces, Check, Layers3, LogIn, Plus, Search, X } from 'lucide-react'
 import { api, chipsOf, message, plural, yaml, type Chip, type Cluster, type Review } from './api'
 
@@ -10,7 +10,8 @@ export function Brand() {
     </div>
   )
 }
-export function Login({ onSignIn }: { onSignIn: () => Promise<void> }) {
+// problem reports a fleet request that failed after the token was accepted.
+export function Login({ onSignIn, problem }: { onSignIn: () => Promise<void>; problem?: string }) {
   const [methods, setMethods] = useState<{ oidc: boolean; saml: boolean; token: boolean }>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -45,6 +46,7 @@ export function Login({ onSignIn }: { onSignIn: () => Promise<void> }) {
               const token = input.value.trim()
               input.value = ''
               setBusy(true)
+              setError('')
               try {
                 await api('login', {}, 'POST', token)
                 await onSignIn()
@@ -70,9 +72,9 @@ export function Login({ onSignIn }: { onSignIn: () => Promise<void> }) {
             </button>
           </form>
         )}
-        {error && (
+        {(error || problem) && (
           <div className="problem" role="alert">
-            {error}
+            {error || problem}
           </div>
         )}
       </section>
@@ -90,11 +92,16 @@ export function Modal({
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  // A passive effect cleans up after React has removed the node. Closing a
+  // detached dialog cannot hand focus back, so keyboard users would restart
+  // from the top of the page. Close it while it is still in the document.
+  useLayoutEffect(() => {
     const el = dialog.current!
+    const opener = document.activeElement
     el.showModal()
     return () => {
       el.close()
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
     }
   }, [])
   return (
@@ -287,7 +294,11 @@ export function YamlDialog({
   const [draft, setDraft] = useState(yaml(chips))
   const [result, setResult] = useState<Review>()
   const [error, setError] = useState('')
+  // The hub rejects a selector without rules. Opening the editor with no
+  // filters is not a mistake, so ask for a label instead of showing an error.
+  const blank = /^\s*(selector:\s*(\{\s*\})?)?\s*$/.test(draft)
   useEffect(() => {
+    if (blank) return
     let cancelled = false
     const timer = setTimeout(() => {
       api<Review>('targets', { selector: draft })
@@ -302,7 +313,7 @@ export function YamlDialog({
       cancelled = true
       clearTimeout(timer)
     }
-  }, [draft])
+  }, [draft, blank])
   return (
     <Modal title="Selector YAML" onClose={close}>
       <p>Every key must match. Use a list for alternatives within a key.</p>
@@ -320,6 +331,11 @@ export function YamlDialog({
       {error && (
         <div className="problem" role="alert">
           {error}
+        </div>
+      )}
+      {blank && (
+        <div className="note" role="status">
+          Add a label such as <code>environment: dev</code> to see the matching clusters.
         </div>
       )}
       {result && (
