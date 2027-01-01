@@ -39,6 +39,30 @@ const guides = [
   ['benchmarks', 'Benchmarks', 'docs/benchmarks/README.md'],
   ['readiness', 'Release criteria', 'docs/readiness.md'],
 ]
+const { accountCode } = JSON.parse(await readFile('site/analytics.json', 'utf8'))
+if (
+  typeof accountCode !== 'string' ||
+  (accountCode !== '' && !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(accountCode))
+)
+  throw new Error('Invalid GoatCounter accountCode in site/analytics.json')
+const endpoint = accountCode ? 'https://' + accountCode + '.goatcounter.com/count' : ''
+const analytics = endpoint
+  ? '<script defer src="analytics.js" data-goatcounter="' +
+    endpoint +
+    '" data-pages="index.html demo.html ' +
+    guides.map(([slug]) => slug + '.html').join(' ') +
+    '"></script>'
+  : ''
+const privacy = endpoint
+  ? '<p class="analytics-privacy">Cookieless analytics by GoatCounter: page views, public campaign labels and selected link clicks. No visitor storage or fingerprinting. Do Not Track and Global Privacy Control are honored.</p>'
+  : ''
+const policy = (demo = false) =>
+  '<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;self&#39;; style-src &#39;self&#39;' +
+  (demo ? ' &#39;unsafe-inline&#39;' : '') +
+  '; img-src &#39;self&#39; data:; font-src &#39;self&#39; data:; connect-src &#39;self&#39;' +
+  (endpoint ? ' ' + endpoint : '') +
+  '; base-uri &#39;none&#39;; form-action &#39;none&#39;; object-src &#39;none&#39;">' +
+  '<meta name="referrer" content="strict-origin">'
 const icons = Object.fromEntries(
   Object.entries({
     compass: Compass,
@@ -76,7 +100,9 @@ const footer =
   repo +
   '/-/issues">Issues</a><a href="' +
   repo +
-  '/-/blob/main/LICENSE">MIT license</a><a href="notices.txt">Notices</a></div></footer>'
+  '/-/blob/main/LICENSE">MIT license</a><a href="notices.txt">Notices</a></div>' +
+  privacy +
+  '</footer>'
 const guideLinks = guides
   .map(([slug, name]) => '<a href="' + slug + '.html">' + name + icons.arrow + '</a>')
   .join('')
@@ -84,9 +110,13 @@ const fields = { ...icons, tag, version, header, release, downloads, guides: gui
 
 async function page(file, title, body) {
   const html =
-    '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#071c26"><meta name="description" content="Push-driven GitOps for Kubernetes fleets. Preview controller upgrades and validate every deployment in the Beacon console."><title>' +
+    '<!doctype html><html lang="en"><head><meta charset="UTF-8">' +
+    policy() +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#071c26"><meta name="description" content="Push-driven GitOps for Kubernetes fleets. Preview controller upgrades and validate every deployment in the Beacon console."><title>' +
     title +
-    '</title><link rel="icon" href="beacon.svg"><link rel="preload" as="font" type="font/woff2" href="newsreader.woff2" crossorigin><link rel="stylesheet" href="site.css"><script defer src="site.js"></script></head><body>' +
+    '</title><link rel="icon" href="beacon.svg"><link rel="preload" as="font" type="font/woff2" href="newsreader.woff2" crossorigin><link rel="stylesheet" href="site.css"><script defer src="site.js"></script>' +
+    analytics +
+    '</head><body>' +
     body +
     footer +
     '</body></html>'
@@ -165,7 +195,6 @@ for (const [from, to] of [
   ['assets/marks/beacon.svg', 'beacon.svg'],
   ['prototype/art/beacon.webp', 'beacon.webp'],
   ['test-results/runtime/updates.png', 'beacon-console.png'],
-  ['dist/console.html', 'demo.html'],
   ['internal/gantry/web/licenses.txt', 'notices.txt'],
   [
     'node_modules/@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2',
@@ -178,4 +207,23 @@ for (const [from, to] of [
   ['node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2', 'plex.woff2'],
 ])
   await copyFile(from, join(out, to))
+
+// Transform only the public Pages copy. The standalone offline study and the
+// embedded product console never receive analytics or this website policy.
+let demo = await readFile('dist/console.html', 'utf8')
+for (const [tag, file, replacement] of [
+  ['style', 'demo.css', '<link rel="stylesheet" href="demo.css">'],
+  ['script', 'demo.js', '<script defer src="demo.js"></script>'],
+]) {
+  const match = demo.match(new RegExp('<' + tag + '>([\\s\\S]*?)</' + tag + '>'))
+  if (!match) throw new Error('Missing public demo ' + tag)
+  await writeFile(join(out, file), match[1])
+  demo = demo.replace(match[0], replacement)
+}
+demo = demo
+  .replace('<head>', '<head>' + policy(true))
+  .replace('</head>', analytics + '</head>')
+  .replace('</body>', (privacy ? '<footer>' + privacy + '</footer>' : '') + '</body>')
+await writeFile(join(out, 'demo.html'), demo)
+if (endpoint) await copyFile('site/analytics.js', join(out, 'analytics.js'))
 console.log('Built Gantry ' + tag + ' with ' + guides.length + ' guides in ' + out)

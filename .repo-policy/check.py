@@ -20,7 +20,8 @@ def valid_subject(message):
 
 
 def check(base=None, head=None, title=None):
-    if title is not None and not valid_subject(title):
+    # GitLab prefixes draft MR titles; commit subjects remain strictly conventional.
+    if title is not None and not valid_subject(title.removeprefix("Draft: ")):
         raise ValueError("PR/MR title must be a Conventional Commit subject")
     head = head or "HEAD"
     # Resolve refs before constructing a revision range; never treat user input as options.
