@@ -171,7 +171,8 @@ export function Access() {
               </button>
             ))}
           </div>
-          <GrantEditor key={team} team={team} />
+          {/* Start a fresh draft when the identity or the saved grant changes. */}
+          <GrantEditor key={[team, fleet.person, JSON.stringify(fleet.grants[team])].join()} team={team} />
         </div>
       </section>
     </>

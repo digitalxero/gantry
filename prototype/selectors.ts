@@ -1,4 +1,4 @@
-import { Document, isSeq, parseDocument } from 'yaml'
+import { Document, parseDocument, visit } from 'yaml'
 import { requirements, validKey, validLabel, type Label } from './labels.ts'
 
 type Mapping = Record<string, unknown>
@@ -22,8 +22,20 @@ function read(text: string) {
     const line = text.slice(0, issue.pos[0]).split('\n').length
     throw Error(`Line ${line} · ${issue.message}`)
   }
+  // The hub refuses anchors, so a file that uses one must not pass here.
+  visit(doc, {
+    Node(_, node) {
+      if (node.anchor) throw Error('Anchors are not supported. Write each value out.')
+    },
+  })
   return mapping(doc.toJS({ maxAliasCount: 0 }), 'YAML')
 }
+
+// Other YAML readers see numbers, dates and booleans in plain words such as
+// 1_000, 2024-01-01 or on. Quote all but ordinary names so the text means
+// the same everywhere it is pasted.
+const plain = /^[A-Za-z][A-Za-z0-9._/-]*$/
+const reserved = /^(y|n|yes|no|on|off|true|false|null|nan|inf)$/i
 
 function labels(key: unknown, values: unknown[]) {
   if (typeof key !== 'string' || !validKey(key)) throw Error('Enter a valid cluster label key.')
@@ -57,10 +69,15 @@ export function selectorYAML(filters: Label[]) {
   })
   const selector = Object.fromEntries(entries)
   const doc = new Document({ selector })
-  for (const key of Object.keys(selector)) {
-    const value = doc.getIn(['selector', key], true)
-    if (isSeq(value)) value.flow = true
-  }
+  visit(doc, {
+    Seq(_, node) {
+      node.flow = true
+    },
+    Scalar(_, node) {
+      const text = String(node.value)
+      if (!plain.test(text) || reserved.test(text)) node.type = 'QUOTE_DOUBLE'
+    },
+  })
   return doc.toString({ lineWidth: 0, flowCollectionPadding: false })
 }
 

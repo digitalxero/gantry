@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useEffect, useId, useRef } from 'react'
+import { createContext, type ReactNode, useContext, useId, useLayoutEffect, useRef } from 'react'
 import { X, CircleCheck, TriangleAlert, CirclePause, Radio, type LucideIcon } from 'lucide-react'
 import yard from '../assets/marks/yard.svg'
 import beacon from '../assets/marks/beacon.svg'
@@ -59,11 +59,8 @@ export function path(r: Route) {
   if (r.view.sample === 'shipping') params.set('sample', 'shipping')
   for (const label of r.view.filters) params.append('label', formatLabel(label))
   if (r.view.groupBy !== initialView.groupBy) params.set('group', r.view.groupBy)
-  return (
-    '#/' +
-    [r.brand, r.page, r.id, r.item].filter(Boolean).join('/') +
-    (params.size ? '?' + params.toString() : '')
-  )
+  const query = params.toString()
+  return '#/' + [r.brand, r.page, r.id, r.item].filter(Boolean).join('/') + (query && '?' + query)
 }
 export type Overlay = 'compare' | 'login' | 'reset' | 'profile' | null
 export type Demo = {
@@ -118,8 +115,11 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
-  useEffect(() => {
+  // Close while the node is still in the document, then hand focus back to
+  // the control that opened the dialog.
+  useLayoutEffect(() => {
     const dialog = ref.current!
+    const opener = document.activeElement
     const parent = document.querySelector<HTMLElement>('.stage') || document.body
     const overflow = parent.style.overflow
     parent.style.overflow = 'hidden'
@@ -127,6 +127,7 @@ export function Dialog({
     return () => {
       dialog.close()
       parent.style.overflow = overflow
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
     }
   }, [])
   return (
