@@ -16,7 +16,10 @@ CHANNEL = "gantry-linux/1"
 APT = "apt/dists/stable"
 INDEX = APT + "/main/binary-"
 RPM = "rpm/repodata/repomd.xml"
-PROMOTE = [INDEX + arch + "/" + name for arch in packages.ARCHES for name in ("Packages", "Packages.gz")]
+# These names stay the same from release to release, so each release replaces
+# them. The key goes first: a renewed key must be there before the indexes it signs.
+PROMOTE = [GPG_PUBLIC]
+PROMOTE += [INDEX + arch + "/" + name for arch in packages.ARCHES for name in ("Packages", "Packages.gz")]
 PROMOTE += [APT + "/InRelease", RPM, RPM + ".asc"]
 
 

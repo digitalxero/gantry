@@ -9,6 +9,8 @@ import subprocess
 import sys
 
 SUBJECT = re.compile(r"[a-z][a-z0-9-]*(?:\([^()\r\n]+\))?!?: [^ \t\r\n][^\r\n]*")
+# GitLab marks a draft in the title. The marker is gone before the merge.
+DRAFT = re.compile(r"\s*(?:\[draft\]|\(draft\)|draft:)\s*", re.IGNORECASE)
 
 
 def git(*args):
@@ -17,6 +19,10 @@ def git(*args):
 
 def valid_subject(message):
     return bool(message and SUBJECT.fullmatch(message.splitlines()[0]))
+
+
+def merge_title(title):
+    return DRAFT.sub("", title, count=1) if title and DRAFT.match(title) else title
 
 
 def check(base=None, head=None, title=None):
@@ -66,7 +72,7 @@ def main():
     if os.environ.get("GITLAB_CI"):
         base = os.environ.get("CI_MERGE_REQUEST_DIFF_BASE_SHA") or os.environ.get("CI_COMMIT_BEFORE_SHA")
         head = os.environ.get("CI_COMMIT_SHA")
-        title = os.environ.get("CI_MERGE_REQUEST_TITLE")
+        title = merge_title(os.environ.get("CI_MERGE_REQUEST_TITLE"))
     check(base, head, title)
 
 

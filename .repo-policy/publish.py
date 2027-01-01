@@ -110,6 +110,18 @@ def upload(registry, files):
         print("Uploaded and verified " + path.name)
 
 
+def unfinished(registry, base, tag):
+    """Name a version that holds files from an interrupted release of another commit."""
+    sums = request("GET", registry + "/SHA256SUMS")
+    if sums is None:
+        return
+    published = dict(reversed(line.split()) for line in sums.decode().splitlines())
+    for name, receipt in packages.receipts(base).items():
+        require(published.get(name) == receipt["sha256"],
+                f"{tag} holds files from an unfinished release of another commit. "
+                "See 'Recover an unfinished version' in .repo-policy/RELEASING.md")
+
+
 def signed_assets(base, work, keys, plan, existing):
     """Every distribution references the same five checked Go builds."""
     builds = packages.receipts(base)
@@ -204,6 +216,7 @@ def publish(base):
         require(result["commit"]["id"] == sha, "release already exists on another commit")
     notes = (base / "RELEASE_NOTES.md").read_text().strip()
     require(notes, "missing release notes")
+    unfinished(registry, base, tag)
     with signing.signing_keys() as keys, tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         image_digest = signed_assets(base, work, keys, plan, lambda name: request("GET", registry + "/" + name))
