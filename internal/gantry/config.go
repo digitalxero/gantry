@@ -472,8 +472,11 @@ func (c *controllerConfig) validate(load bool) error {
 			}
 		}
 		for _, path := range v.ValueFiles {
-			if !fs.ValidPath(path) || path == "." {
-				return fmt.Errorf("invalid values path for %q", name)
+			// Apply the rules of resolvePaths now. A stray brace or a
+			// backslash would otherwise fail every job for this binding.
+			probe := labelSlot.ReplaceAllString(path, "x")
+			if !fs.ValidPath(probe) || probe == "." || strings.ContainsAny(probe, "{}\\") {
+				return fmt.Errorf("invalid values path for %q, use slash-separated segments and complete {label} references", name)
 			}
 		}
 	}

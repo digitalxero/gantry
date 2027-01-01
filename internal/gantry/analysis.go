@@ -97,6 +97,11 @@ func (p *rolloutPolicy) validate() error {
 		p.InitialDelay+p.Interval*time.Duration(p.SuccessThreshold-1) >= p.Timeout {
 		return errors.New("invalid analysis timing or thresholds, allow enough time for consecutive observations within five minutes per phase")
 	}
+	// The observation that follows the drain must still start inside the
+	// window. Otherwise a healthy release could only ever time out.
+	if p.DrainDelay > 0 && p.DrainDelay+p.Interval >= p.Timeout {
+		return errors.New("drainDelay plus one interval must be shorter than timeout")
+	}
 	if len(p.Triggers) < 1 || len(p.Triggers) > 8 {
 		return errors.New("provide one to eight Prometheus checks")
 	}

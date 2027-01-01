@@ -116,7 +116,7 @@ Use one [cloud-db](https://pkg.go.dev/go.digitalxero.dev/cloud-db@v0.1.0) writer
 
 ## Workload execution
 
-The local application binding pins the repository identity, ref, Git URL, namespace, chart directory and ordered values file paths. Paths can reference labels with `{cluster}`, `{environment}`, `{project}` or other keys. Missing values fail the job.
+The local application binding pins the repository identity, ref, Git URL, namespace, chart directory and ordered values file paths. Values file paths can reference labels with `{cluster}`, `{environment}`, `{project}` or other keys. The chart directory is used as written. A missing label fails the job.
 
 The controller fetches the allowed branch into an isolated bare repository and requires the selected commit to be an ancestor. A push must also descend from the last installed revision, which prevents delayed events from undoing a newer manual release. Only a reviewed manual deployment can intentionally revert to an older commit. The controller extracts regular files, then runs Helm in a child process with a reduced environment. Inputs are bounded to 32 MiB and fewer than 4,096 entries. The controller renders twice and rejects inconsistent output. The reserved value `global.gantry.controllerVersion` is available to charts.
 

@@ -23,6 +23,8 @@ func TestRolloutConfiguration(t *testing.T) {
 		{"strategy: ab", "strategy: gradual"},
 		{"timeout: 4m", "timeout: 20s"},
 		{"interval: 15s", "interval: -1s"},
+		// No observation could start between the drain and the deadline.
+		{"drainDelay: 2m30s", "drainDelay: 3m50s"},
 		{"successThreshold: 3", "successThreshold: 50"},
 		{"failureThreshold: 2", "failureThreshold: -1"},
 		{"{{candidate}}", "{{unknown}}"},
