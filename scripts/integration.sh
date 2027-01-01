@@ -141,7 +141,7 @@ for backend in ${GANTRY_TEST_BACKENDS:-postgres spanner dsql}; do
       fi
       ;;
     spanner)
-      handle=$(docker run --rm -d -p 127.0.0.1::9010 gcr.io/cloud-spanner-emulator/emulator:latest)
+      handle=$(docker run --rm -d -p 127.0.0.1::9010 gcr.io/cloud-spanner-emulator/emulator:1.5.63@sha256:914500962181ddda88e9a9e4ab58dc2115abbe82920c82989a7e1def05f998a2)
       port=$(docker port "$handle" 9010/tcp | head -n 1 | cut -d: -f2)
       export GANTRY_TEST_DB="spanner://127.0.0.1:$port/projects/gantry/instances/test/databases/gantry?auto_config_emulator=true&dialect=postgresql"
       ;;

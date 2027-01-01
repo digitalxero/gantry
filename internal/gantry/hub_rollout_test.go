@@ -118,7 +118,7 @@ func TestHubUpgradeRejectsInvalidRequestsBeforeAnyWrite(t *testing.T) {
 		"delegated": {Teams: []string{"shipping"}, Actions: []string{"upgrade"}, Clusters: []string{"*"}, Applications: []string{"*"}},
 	}}}
 	_, _, rel := releaseFixture(t)
-	h.updates.check.Store(&releaseCheck{at: time.Now(), release: &rel})
+	h.updates.check.Store(&releaseCheck{at: time.Now(), verified: time.Now(), release: &rel})
 	approval := hubApproval{Current: version, Image: rel.Image, Version: rel.Version, Confirm: "hub"}
 	test := func(team string, req hubApproval, status int) {
 		t.Helper()

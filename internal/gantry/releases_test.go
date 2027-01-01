@@ -151,10 +151,53 @@ func TestControllerAuthenticatesReviewedRelease(t *testing.T) {
 	delete(files, "/releases?per_page=100")
 	s.refresh(t.Context(), true)
 	require.Equal(t, &rel, s.latest(), "repeated requests within the throttle window use the cache")
-	s.check.Store(&releaseCheck{release: &rel, at: time.Now().Add(-3 * time.Hour)})
+	stale := time.Now().Add(-3 * time.Hour)
+	s.check.Store(&releaseCheck{release: &rel, at: stale, verified: stale})
 	assert.Nil(t, s.latest())
 	s.refresh(t.Context(), true)
 	assert.Nil(t, s.latest(), "a failed verification must not offer an upgrade")
+}
+
+type releaseOutage struct {
+	http.RoundTripper
+	status int
+}
+
+func (o releaseOutage) RoundTrip(req *http.Request) (*http.Response, error) {
+	if o.status == 0 {
+		return nil, io.ErrUnexpectedEOF
+	}
+	return &http.Response{StatusCode: o.status, Body: http.NoBody, Request: req, Header: http.Header{}}, nil
+}
+
+// Controllers drop their candidate as soon as the hub stops offering it,
+// which invalidates a preview an operator is still reviewing.
+func TestRegistryOutageKeepsTheVerifiedRelease(t *testing.T) {
+	c, files, rel := releaseFixture(t)
+	for name, status := range map[string]int{"connection lost": 0, "server error": 503, "throttled": 429} {
+		t.Run(name, func(t *testing.T) {
+			s := updateService{client: c}
+			checked := time.Now().Add(-90 * time.Minute)
+			s.check.Store(&releaseCheck{release: &rel, at: checked, verified: checked})
+			s.client.http = &http.Client{Transport: releaseOutage{status: status}}
+			s.refresh(t.Context(), false)
+			require.Equal(t, &rel, s.latest(), "no answer from the registry is not a retraction")
+			retry := s.check.Load()
+			assert.True(t, retry.at.After(checked), "the failed attempt is still recorded")
+			assert.Equal(t, checked, retry.verified, "an outage never extends how long a release is trusted")
+			s.refresh(t.Context(), false)
+			assert.Same(t, retry, s.check.Load(), "the next attempt waits for the retry interval")
+			s.check.Store(&releaseCheck{release: &rel, at: time.Now().Add(-11 * time.Minute), verified: time.Now().Add(-121 * time.Minute)})
+			s.refresh(t.Context(), false)
+			assert.Nil(t, s.latest(), "a release that cannot be rechecked still expires")
+		})
+	}
+	s := updateService{client: c}
+	checked := time.Now().Add(-90 * time.Minute)
+	s.check.Store(&releaseCheck{release: &rel, at: checked, verified: checked})
+	files[packagePath(rel.Version)+"releases.json"] = `{"manifest":"e30=","signature":"AA=="}`
+	s.refresh(t.Context(), false)
+	assert.Nil(t, s.latest(), "a registry that answers with an unverifiable release withdraws it")
 }
 
 func TestReleaseBoundaries(t *testing.T) {

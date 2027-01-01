@@ -85,6 +85,7 @@ export function DeployDialog({
               Application
               <select
                 value={app}
+                disabled={busy}
                 onChange={(e) => {
                   const name = e.target.value
                   setApp(name)
@@ -108,6 +109,7 @@ export function DeployDialog({
                 minLength={40}
                 maxLength={40}
                 pattern="[0-9a-f]{40}"
+                disabled={busy}
                 value={commit}
                 onChange={(e) => setCommit(e.target.value)}
                 placeholder="40 lowercase hexadecimal characters"
@@ -120,6 +122,7 @@ export function DeployDialog({
               <textarea
                 spellCheck={false}
                 rows={4}
+                disabled={busy}
                 value={selector}
                 onChange={(e) => setSelector(e.target.value)}
                 required
@@ -132,12 +135,13 @@ export function DeployDialog({
           </>
         ) : (
           <>
+            {/* Show what the hub stored in the plan, never the editable form. */}
             <div className="subheading">
-              <strong>{app}</strong>
+              <strong>{review.application}</strong>
               <code>{short(review.revision)}</code>
             </div>
             <code className="block">{review.revision}</code>
-            <pre>{selector}</pre>
+            <pre>{review.selector}</pre>
             <RolloutSummary review={review} />
             <div className="subheading">
               <strong>{plural(review.targets.length, 'destination')}</strong>
@@ -183,6 +187,7 @@ export function DeployDialog({
         <footer>
           <button
             type="button"
+            disabled={busy && !!review}
             onClick={() => {
               if (review) {
                 setReview(undefined)
@@ -402,10 +407,21 @@ export function ControllerDialog({
     !preview.result.report.previewOnly &&
     c.actions.includes('upgrade') &&
     online(fleet, c)
+  // Each refresh supersedes the one before it. A fixed interval shorter than
+  // a slow fleet response would discard every answer, so wait for each one.
   useEffect(() => {
     if (!waiting) return
-    const timer = setInterval(() => void refresh(), 1500)
-    return () => clearInterval(timer)
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    const poll = async () => {
+      if (!document.hidden) await refresh()
+      if (!stopped) timer = setTimeout(poll, 1500)
+    }
+    timer = setTimeout(poll, 1500)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
   }, [waiting, refresh])
   async function run(approve: boolean) {
     setSubmitting(approve ? 'upgrade' : 'preview')

@@ -55,6 +55,10 @@ func releaseRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
+// The registry did not answer: a network failure, a timeout, a throttle or
+// a server error. An answer that fails verification is a different case.
+var errRegistryUnreachable = errors.New("cannot reach the Gantry release registry")
+
 func (c releaseClient) get(ctx context.Context, path string, dst io.Writer, limit int64) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releaseAPI+path, nil)
 	if err != nil {
@@ -66,12 +70,15 @@ func (c releaseClient) get(ctx context.Context, path string, dst io.Writer, limi
 	resp, err := c.http.Do(req)
 	if err != nil {
 		// Redirect targets may contain short-lived object store credentials.
-		if ctx.Err() != nil {
+		if errors.Is(ctx.Err(), context.Canceled) {
 			return ctx.Err()
 		}
-		return errors.New("cannot reach the Gantry release registry")
+		return errRegistryUnreachable
 	}
 	defer closeResource(resp.Body)
+	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+		return fmt.Errorf("%w: GitLab returned HTTP %d for %s", errRegistryUnreachable, resp.StatusCode, path)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("GitLab returned HTTP %d for %s", resp.StatusCode, path)
 	}
@@ -80,7 +87,7 @@ func (c releaseClient) get(ctx context.Context, path string, dst io.Writer, limi
 	}
 	n, err := io.Copy(dst, io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return fmt.Errorf("read release asset: %w", err)
+		return fmt.Errorf("%w: read release asset: %w", errRegistryUnreachable, err)
 	}
 	if n > limit || n == 0 {
 		return errors.New("invalid release asset size")

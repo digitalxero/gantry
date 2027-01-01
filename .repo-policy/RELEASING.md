@@ -29,3 +29,12 @@ The rehearsal fetches the pinned image base, creates temporary keys, builds and 
 4. The serialized publisher verifies the branch tip, uses the GitLab job credential, reads back uploads, verifies image signatures, updates the Linux repositories and creates the release and tag at the tested SHA. The Pages job then deploys the tested static site.
 5. For a transient error retry the same job at the same commit. The publisher checks existing bytes and signatures and refuses conflicting assets or tags. If there is a conflict, stop and investigate the registry and release provenance. Never move a public version tag. For a published defect, fix forward with a new version.
 6. From a clean, unauthenticated environment, follow [the install checks](../docs/packages.md), compare the tag and release commit, check `gantry upgrade --list`, install both packages, verify the container by digest, and open the project site and release links. See [the update guide](../docs/updates.md) for a one-cluster preview and a separate management upgrade.
+
+## Recover an unfinished version
+
+The tag is created last. A release job can fail after it has uploaded files, and a newer commit can reach the default branch before the retry. The old job then reports that a newer commit superseded it. The new job plans the same version and stops with `holds files from an unfinished release of another commit`.
+
+Read the log of the failed job first. Look for lines that start with `Uploaded and verified apt/` or `Uploaded and verified rpm/`.
+
+- **No such lines.** The Linux repositories never offered the version. In the package registry, delete version `vX.Y.Z` of the generic package `gantry`. In the container registry, delete the `vX.Y.Z` tag. Then retry the release job of the newest default-branch pipeline.
+- **The lines are there.** Machines may have installed the version, so its number is taken. Delete nothing. Create the annotated tag `vX.Y.Z` on the commit named in the failed job. Then run a new pipeline on the default branch. It publishes the next version.

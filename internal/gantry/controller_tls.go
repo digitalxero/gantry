@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -252,6 +253,23 @@ func (c *controllerCredentials) serverConfig(cfg *hubConfig) *tls.Config {
 
 var errControllerTLS = errors.New("controller mutual TLS handshake failed")
 
+// A hub restart can reset or stall a connection before either side has
+// judged the other's certificate. That says nothing about trust, so report
+// it as an unreachable hub and let the next attempt decide. A rejected
+// certificate, a protocol alert or a peer that is not speaking TLS stays a
+// handshake failure.
+func interruptedHandshake(err error) bool {
+	if errors.Is(err, errControllerTLS) {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, context.Canceled) || errors.Is(err, os.ErrDeadlineExceeded) {
+		return true
+	}
+	var network *net.OpError
+	return errors.As(err, &network) && (network.Op == "dial" || network.Op == "read" || network.Op == "write")
+}
+
 func (c *controllerCredentials) dial(ctx context.Context, network, addr string) (net.Conn, error) {
 	m, err := c.load()
 	if err != nil {
@@ -285,8 +303,7 @@ func (c *controllerCredentials) dial(ctx context.Context, network, addr string) 
 	// tls.Dialer derives ServerName from addr and verifies its DNS or IP SAN.
 	conn, err := dialer.DialContext(ctx, network, addr)
 	if err != nil {
-		var networkErr *net.OpError
-		if errors.As(err, &networkErr) && networkErr.Op == "dial" {
+		if interruptedHandshake(err) {
 			return nil, err
 		}
 		return nil, errControllerTLS

@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"slices"
 	"time"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 type releaseRun struct {
@@ -178,7 +180,7 @@ func (r *releaseRun) stageCandidate(ctx context.Context) error {
 	if err := r.setAllocation(ctx, scaleStaging); err != nil {
 		return err
 	}
-	if err := r.baseline(ctx, r.p.Stable); err != nil {
+	if err := steady(ctx, apiPatience, func(ctx context.Context) error { return r.baseline(ctx, r.p.Stable) }); err != nil {
 		return r.abort(ctx, "staging_failed")
 	}
 	if r.p.Stable == nil {
@@ -196,8 +198,18 @@ func (r *releaseRun) stageCandidate(ctx context.Context) error {
 	if err != nil {
 		return r.abort(ctx, "readiness_failed")
 	}
-	live, err := r.read(ctx, obj)
-	if err != nil || !sameVersion(live, id) || !ready(live) || r.verifyObjects(ctx, id, objectSet(obj)) != nil {
+	var live *unstructured.Unstructured
+	err = steady(ctx, apiPatience, func(ctx context.Context) error {
+		var e error
+		if live, e = r.read(ctx, obj); e != nil {
+			return e
+		}
+		if !sameVersion(live, id) || !ready(live) {
+			return errChanged
+		}
+		return r.verifyObjects(ctx, id, objectSet(obj))
+	})
+	if err != nil {
 		return r.abort(ctx, "candidate_changed")
 	}
 	request := progressRequest{Action: "route", UID: string(live.GetUID()), Generation: live.GetGeneration()}
@@ -205,6 +217,13 @@ func (r *releaseRun) stageCandidate(ctx context.Context) error {
 		request.WorkloadHash = workloadHash(live)
 	}
 	return r.record(ctx, request)
+}
+
+func (r *releaseRun) bothHealthy(ctx context.Context, p *rolloutProgress) error {
+	if err := r.healthy(ctx, p.Candidate); err != nil || p.Stable == nil {
+		return err
+	}
+	return r.healthy(ctx, *p.Stable)
 }
 
 func (r *releaseRun) routeCandidate(ctx context.Context) error {
@@ -217,7 +236,7 @@ func (r *releaseRun) routeCandidate(ctx context.Context) error {
 			return r.abort(ctx, "readiness_failed")
 		}
 	}
-	if r.healthy(ctx, p.Candidate) != nil || p.Stable != nil && r.healthy(ctx, *p.Stable) != nil {
+	if err := steady(ctx, apiPatience, func(ctx context.Context) error { return r.bothHealthy(ctx, p) }); err != nil {
 		return r.abort(ctx, "candidate_changed")
 	}
 	if err := r.call(ctx, "renew", r.item.ticket, nil); err != nil {
@@ -325,7 +344,14 @@ func (r *releaseRun) analyzeWith(ctx context.Context, sample func(context.Contex
 			return r.abort(ctx, "analysis_timeout")
 		}
 	}
-	values, err := sample(round)
+	// An API server that cannot answer has not reported drift. Keep asking
+	// inside this window. Only the window itself can end an open question.
+	var values []observation
+	err := steady(round, 0, func(ctx context.Context) error {
+		var e error
+		values, e = sample(ctx)
+		return e
+	})
 	if round.Err() != nil {
 		return r.abort(ctx, "analysis_timeout")
 	}
@@ -346,13 +372,13 @@ func (r *releaseRun) complete(ctx context.Context) error {
 			if !sameVersion(old, *p.Stable) {
 				return errChanged
 			}
-			if err = r.checkTrial(ctx, p); err != nil {
+			if err = steady(ctx, apiPatience, func(ctx context.Context) error { return r.checkTrial(ctx, p) }); err != nil {
 				return r.abort(ctx, "candidate_changed")
 			}
 			if err = r.awaitCapacity(ctx); err != nil {
 				return err
 			}
-			if err = r.healthy(ctx, p.Candidate); err != nil {
+			if err = steady(ctx, apiPatience, func(ctx context.Context) error { return r.healthy(ctx, p.Candidate) }); err != nil {
 				return r.abort(ctx, "candidate_changed")
 			}
 			// The approval must still be fresh AFTER the last resize.

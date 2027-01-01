@@ -84,6 +84,9 @@ func TestUnsafeConfiguration(t *testing.T) {
 		{"trailing query", controller, "https://example.org/shipping/parcel-tracker.git", "https://example.org/shipping/parcel-tracker.git?"},
 		{"chart outside tree", controller, "chart: chart", "chart: ../chart"},
 		{"values outside tree", controller, "defaults.yaml", "../secrets.yaml"},
+		{"unfinished label reference", controller, "defaults.yaml", "'values/{environment.yaml'"},
+		{"stray closing brace", controller, "defaults.yaml", "'values/environment}.yaml'"},
+		{"backslash in values path", controller, "defaults.yaml", `'values\dev.yaml'`},
 		{"floating candidate", controller, "kind: Controller", "kind: Controller\nupgrade:\n  namespace: control\n  deployment: app\n  container: main\n  candidates:\n    1.0.0: {image: 'gantry:latest', binary: /gantry, sha256: invalid}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

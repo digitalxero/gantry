@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"reflect"
+	"strings"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -146,6 +148,48 @@ func completeOwnership(ctx context.Context, resource dynamic.ResourceInterface, 
 	return current, err
 }
 
+// An error about the request, never about the workload: the API server
+// timed out, throttled, lost a write race or could not be reached. The
+// question is still open, so a caller may ask again before judging.
+func unanswered(err error) bool {
+	if err == nil || errors.Is(err, errChanged) || errors.Is(err, errScaling) || errors.Is(err, errScaleBinding) || errors.Is(err, errScaleLimit) {
+		return false
+	}
+	if apierrors.IsConflict(err) || apierrors.IsTimeout(err) || apierrors.IsServerTimeout(err) || apierrors.IsTooManyRequests(err) ||
+		apierrors.IsInternalError(err) || apierrors.IsServiceUnavailable(err) {
+		return true
+	}
+	// client-go reports a transport failure as *url.Error. Its rate limiter
+	// refuses a wait that cannot fit the request timeout with a plain error.
+	var transport *url.Error
+	return errors.As(err, &transport) || strings.Contains(err.Error(), "client rate limiter Wait returned an error")
+}
+
+const apiPatience = 30 * time.Second
+
+// Repeat a read-only check while the API cannot answer it. A definite
+// result, including a changed workload, returns at once. patience bounds
+// the unanswered period. Zero waits for as long as ctx allows.
+func steady(ctx context.Context, patience time.Duration, check func(context.Context) error) error {
+	var since time.Time
+	for {
+		err := check(ctx)
+		if !unanswered(err) || ctx.Err() != nil {
+			return err
+		}
+		if since.IsZero() {
+			since = time.Now()
+		} else if patience > 0 && time.Since(since) >= patience {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
 func count(u *unstructured.Unstructured, group, key string) int64 {
 	v, _, _ := unstructured.NestedInt64(u.Object, group, key)
 	return v
@@ -188,17 +232,18 @@ func (a *agent) waitForReady(ctx context.Context, objs objects) error {
 		}
 		for {
 			current, err := a.resource(obj).Get(ctx, obj.GetName(), metav1.GetOptions{})
-			if err != nil {
+			switch {
+			case unanswered(err) && ctx.Err() == nil:
+				// One missed poll is not a failed workload. Ask again.
+			case err != nil:
 				return err
-			}
-			if current.GetLabels()[ownerKey] != obj.GetLabels()[ownerKey] || current.GetLabels()[clusterKey] != a.config.Cluster {
+			case current.GetLabels()[ownerKey] != obj.GetLabels()[ownerKey] || current.GetLabels()[clusterKey] != a.config.Cluster:
 				return errors.New("ownership changed")
-			}
-			if ready(current) {
-				break
-			}
-			if rolloutFailed(current) {
+			case rolloutFailed(current) && !ready(current):
 				return errors.New("workload deployment failed")
+			}
+			if err == nil && ready(current) {
+				break
 			}
 			select {
 			case <-ctx.Done():
@@ -245,7 +290,9 @@ func (a *agent) patchController(ctx context.Context, d *unstructured.Unstructure
 	}
 	annotations[rolloutKey], annotations[priorKey], annotations[proofKey] = release, from, proof
 	patch := []map[string]any{
-		{"op": "test", "path": "/metadata/resourceVersion", "value": d.GetResourceVersion()},
+		// Replace, never test: a stale version then fails in storage with
+		// 409 Conflict. A failed test is 422, which nothing retries.
+		{"op": "replace", "path": "/metadata/resourceVersion", "value": d.GetResourceVersion()},
 		{"op": "test", "path": imagePath, "value": from},
 		{"op": "add", "path": "/metadata/annotations", "value": annotations},
 		{"op": "replace", "path": imagePath, "value": to},
@@ -299,10 +346,19 @@ func (a *agent) rollout(ctx context.Context, item work, comparison *report) resu
 		}
 		if rolloutFailed(d) || time.Now().After(deadline) {
 			prior := annotations[priorKey]
-			if prior != comparison.BaseImage || !imageRef.MatchString(prior) || a.patchController(ctx, d, index, live, prior, "rollback-"+item.Release, req.Proof) != nil {
+			if prior != comparison.BaseImage || !imageRef.MatchString(prior) {
 				return failed("rollback_failed")
 			}
-			return a.observeRollback(ctx, item, comparison)
+			err = a.patchController(ctx, d, index, live, prior, "rollback-"+item.Release, req.Proof)
+			if err == nil {
+				return a.observeRollback(ctx, item, comparison)
+			}
+			// A status update can land between the read and the patch. Read
+			// the Deployment again and recheck who owns the rollout. Giving
+			// up here would leave the failing image in place.
+			if !unanswered(err) {
+				return failed("rollback_failed")
+			}
 		}
 		select {
 		case <-ctx.Done():

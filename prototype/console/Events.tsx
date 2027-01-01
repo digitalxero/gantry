@@ -206,8 +206,11 @@ export function PushButton({
 }
 
 export function DeliveryList({ events, compact = false }: { events: Delivery[]; compact?: boolean }) {
+  const { fleet } = useDemo()
   const [seq, setSeq] = useState<number>()
-  const selected = events.find((d) => d.seq === seq)
+  // A short list drops an entry as newer ones arrive. Read the open delivery
+  // from the fleet so its trace stays on screen.
+  const selected = fleet.deliveries.find((d) => d.seq === seq)
   return (
     <div className={`delivery-list ${compact ? 'compact' : ''}`}>
       {events.map((d) => (

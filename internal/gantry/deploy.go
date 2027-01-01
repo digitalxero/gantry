@@ -60,7 +60,14 @@ func (h *hub) resolve(ctx context.Context, tx *sql.Tx, u identity, input request
 	if plan && (app == nil || !revisionOK(input.Revision)) {
 		return res, problem(400, "choose an application and full 40-character Git commit SHA")
 	}
-	if input.Application != "" && app == nil {
+	// A preview names the rollout policy, so it needs the same grant as the
+	// fleet view. Answer exactly as for an unknown name, or the difference
+	// would list the configured applications to anyone who can sign in.
+	hook := strings.HasPrefix(u.Actor, "hook:")
+	known := app != nil && (plan || hook || slices.ContainsFunc(sortedKeys(h.config.Clusters), func(id string) bool {
+		return h.allows(u, "view", id, input.Application)
+	}))
+	if input.Application != "" && !known {
 		return res, problem(400, "invalid application")
 	}
 	query, err := selector.New().WithYAML([]byte(input.Selector)).Build()
@@ -76,7 +83,6 @@ func (h *hub) resolve(ctx context.Context, tx *sql.Tx, u identity, input request
 	if err != nil {
 		return res, err
 	}
-	hook := strings.HasPrefix(u.Actor, "hook:")
 	for _, id := range sortedKeys(all) {
 		c := all[id]
 		visible := h.allows(u, "view", id, input.Application)

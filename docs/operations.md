@@ -68,7 +68,7 @@ Supply a trusted identity provider XML descriptor and a matching service provide
 
 ### Roles and operator access
 
-Roles grant the union of explicit permissions. A matching user **or** team must have the action for that cluster **or** its configured group. `view` and `deploy` require application scope. Use `['*']` only when all clusters or applications, including future ones, are intended. Grant `labels` carefully since it changes future release membership. The `team` label is independent of identity-provider membership.
+Roles grant the union of explicit permissions. A matching user **or** team must have the action for that cluster **or** its configured group. `view` and `deploy` require application scope. Use `['*']` only when all clusters or applications, including future ones, are intended. Grant `labels` carefully since it changes future release membership. A label edit applies to the whole cluster. The role's `applications` list does not narrow it. The `team` label is independent of identity-provider membership.
 
 ```yaml
 roles:
@@ -123,7 +123,7 @@ Tune these optional controller `config` fields per replica. They also work at th
 | `kubernetesQPS` | 50 | Sustained Kubernetes client requests per second, from 1 to 10,000. |
 | `kubernetesBurst` | 100 | Kubernetes client burst capacity, from 1 to 10,000. |
 
-Monitor heartbeat latency alongside render time, readiness, API throttling and Prometheus latency. Each worker stops on a rejected lease or after 22.5 seconds without a confirmed heartbeat, measured from when its last successful request began. Slow responses consume this budget. Increasing render concurrency also increases peak memory and Git traffic. Size metric backends for simultaneous checks from every active service. [Run the 50-service test](load-testing.md#repeatable-workloads) before adjusting defaults.
+Monitor heartbeat latency alongside render time, readiness, API throttling and Prometheus latency. Each worker stops on a rejected lease or after 22.5 seconds without a confirmed heartbeat, measured from when its last successful request began. Slow responses consume this budget. Increasing render concurrency also increases peak memory and Git traffic. Size metric backends for simultaneous checks from every active service. Each route check during a rollout reads the Service, its EndpointSlices and every ready pod behind it. Raise `kubernetesQPS` for services with hundreds of pods. [Run the 50-service test](load-testing.md#repeatable-workloads) before adjusting defaults.
 
 For a large wave, measure the time spent waiting for Git and Helm (`renderWaitMs`) as well as the checks themselves (`analysisMs`). The 15-minute ordinary or 25-minute gated attempt starts before the worker gets a render slot. The per-window policy timeout starts after the controller observes the route. If the last services in a wave spend most of the attempt waiting for render capacity, add controller replicas or increase `renderWorkers` within the cluster's limits.
 

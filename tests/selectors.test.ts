@@ -98,6 +98,11 @@ test('selector YAML round trips, including strings with numeric and boolean spel
     assert.deepEqual(parseSelector(text), { filters }, text)
   }
   assert.equal(selectorYAML(trackingSelector), 'selector:\n  project: lab\n  cluster_type: worker\n')
+  // Words another YAML reader takes for a number, date or boolean are quoted.
+  assert.equal(
+    selectorYAML(parseLabels('build=1_000 day=2024-01-01 ring=on ring=stable org.example/cell=a')!),
+    'selector:\n  build: "1_000"\n  day: "2024-01-01"\n  ring: ["on", stable]\n  org.example/cell: a\n',
+  )
   assert.deepEqual(parseSelector('selector: {project: [lab, lab]}').filters, project)
   const parsed = parseSelector('selector:\n  project: lab\n  cluster_type: [edge, worker]')
   assert.deepEqual(ids(sample(), parsed.filters!), ['dev-0', 'dev-1', 'dev-2'])
@@ -119,6 +124,8 @@ test('invalid, empty, ambiguous or partial YAML never yields a usable subset', (
     'selector: {project: lab}\n---\nselector: {cluster_type: worker}',
     'selector: {project: [lab, {}]}',
     'selector: {project: &p lab, environment: *p}',
+    'selector: {project: &p lab}',
+    'selector: &all {project: lab}',
     'selector: {project: foo/xxx}',
     'selector: {cluster: [dev-1}',
     'selector: {project: !!madeup lab}',

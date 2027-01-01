@@ -138,6 +138,12 @@ func (a *agent) compareOne(ctx context.Context, app installation, kubeVersion st
 			out.record(app.Application, id, "/", "added")
 		}
 	}
+	// The hub refuses a changed manifest hash that names no change for its
+	// application. Once an earlier application fills the report, record
+	// stops writing, so keep one marker for each one that differs.
+	if proposed.hash() != base.hash() && !slices.ContainsFunc(out.Changes, func(c change) bool { return c.App == app.Application }) {
+		out.Changes = append(out.Changes, change{app.Application, "Kubernetes", "/", "truncated"})
+	}
 	if app.Active != nil {
 		layout, err := splitLayout(proposed)
 		if err != nil || !layout.matches(app) {
@@ -192,7 +198,9 @@ func (r *report) diff(app, id, path string, before, after any) {
 			sub := path + "/" + key
 			if !ok {
 				if key == "env" || key == "containers" || key == "initContainers" {
-					if items, yes := left[key].([]any); yes {
+					// An empty list has no entries to name. Fall through so
+					// the dropped key itself is still reported.
+					if items, yes := left[key].([]any); yes && len(items) > 0 {
 						r.diff(app, id, sub, items, []any{})
 						continue
 					}

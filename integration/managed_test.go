@@ -276,8 +276,13 @@ func (y *yard) checkManaged() {
 	}
 	fleet := y.get()
 	var events []string
+	ids := map[string]bool{}
 	for _, e := range fleet["audit"].([]any) {
 		events = append(events, e.(document)["action"].(string))
+		id := e.(document)["cluster"].(string) + "/" + e.(document)["id"].(string)
+		assert.NotEmpty(t, e.(document)["id"])
+		assert.False(t, ids[id], "audit entries need a stable identity")
+		ids[id] = true
 	}
 	for _, action := range []string{"certificate.enrolled", "certificate.renewed", "certificate.revoked"} {
 		assert.Contains(t, events, action)

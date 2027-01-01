@@ -168,6 +168,15 @@ try {
     await expect(button('Review hub upgrade')).toHaveCount(0)
     await button('Clusters').click()
     await a11y()
+    // No filters yet. The editor asks for a label and reports no error.
+    await button('Selector YAML').click()
+    const blank = page.getByRole('dialog')
+    await expect(blank).toContainText('Add a label such as')
+    await page.waitForTimeout(600)
+    await expect(blank.getByRole('alert')).toHaveCount(0)
+    await expect(button('Apply filters')).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(button('Selector YAML')).toBeFocused()
     await button('Applications').click()
     await button('Deploy dispatch').click()
     await page.getByLabel('Git commit SHA').fill(process.env.GANTRY_TEST_COMMIT)
@@ -183,6 +192,8 @@ try {
     await expect(button('Deploy to 1 cluster')).toBeDisabled()
     await a11y()
     await page.keyboard.press('Escape')
+    // Closing a dialog returns the keyboard to the control that opened it.
+    await expect(button('Deploy dispatch')).toBeFocused()
     await button('Clusters').click()
     const filter = page.getByLabel('Filter by labels')
     await filter.fill('environment=dev team=shipping')
@@ -228,6 +239,26 @@ try {
     await editor.fill((await editor.inputValue()) + '\nregion=east')
     await button('Save labels').click()
     await expect(button('region=east')).toBeVisible()
+    // An entry that is open for reading stays open when a newer event arrives.
+    await button('Audit log').click()
+    const edits = page.locator('.event').filter({ hasText: 'labels.updated' })
+    const recorded = await edits.count()
+    await edits.first().locator('summary').click()
+    await expect(page.locator('details.event[open] pre')).toContainText('region')
+    const fleet = await (await context.request.get(root + '/api/v1/fleet')).json()
+    const edit = await context.request.patch(root + '/api/v1/clusters/dev-1/labels', {
+      headers: { Origin: root },
+      data: {
+        labelVersion: fleet.clusters.find((c) => c.id === 'dev-1').labelVersion,
+        changes: { zone: 'b' },
+      },
+    })
+    assert.equal(edit.status(), 200)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(edits).toHaveCount(recorded + 1)
+    await expect(page.locator('details.event[open]')).toHaveCount(1)
+    await expect(page.locator('details.event[open] pre')).toContainText('region')
+    await button('Clusters').click()
     await button('Clear').click()
     await page.setViewportSize({ width: 390, height: 844 })
     await screenshot('phone')

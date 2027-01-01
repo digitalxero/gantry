@@ -45,8 +45,9 @@ func (u *hubUpdateConfig) validate(peers int) error {
 }
 
 type releaseCheck struct {
-	at      time.Time
-	release *signedRelease
+	at       time.Time // Last attempt, used for pacing and display.
+	verified time.Time // When release was last authenticated.
+	release  *signedRelease
 }
 
 type updateService struct {
@@ -97,9 +98,10 @@ func (s *updateService) refresh(parent context.Context, manual bool) {
 		return
 	}
 	defer s.busy.Store(false)
-	if prev := s.check.Load(); prev != nil {
+	prev := s.check.Load()
+	if prev != nil {
 		interval := time.Hour
-		if prev.release == nil {
+		if prev.release == nil || prev.verified.Before(prev.at) {
 			interval = 10 * time.Minute
 		}
 		if manual {
@@ -111,14 +113,23 @@ func (s *updateService) refresh(parent context.Context, manual bool) {
 	}
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
-	rel, _ := s.client.resolve(ctx, "")
-	if parent.Err() == nil {
-		s.check.Store(&releaseCheck{at: time.Now(), release: rel})
+	rel, err := s.client.resolve(ctx, "")
+	if parent.Err() != nil {
+		return
 	}
+	now := time.Now()
+	next := &releaseCheck{at: now, verified: now, release: rel}
+	if errors.Is(err, errRegistryUnreachable) && prev != nil {
+		// No answer is not a retraction. Keep what was verified until its
+		// own two hours run out, and ask again sooner. Controllers would
+		// otherwise drop the candidate of a preview under review.
+		next.release, next.verified = prev.release, prev.verified
+	}
+	s.check.Store(next)
 }
 
 func (s *updateService) latest() *signedRelease {
-	if c := s.check.Load(); c != nil && time.Since(c.at) < 2*time.Hour {
+	if c := s.check.Load(); c != nil && time.Since(c.verified) < 2*time.Hour {
 		return c.release
 	}
 	return nil

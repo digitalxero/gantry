@@ -195,6 +195,12 @@ func (a *agent) call(ctx context.Context, op string, request, reply any) error {
 	if err != nil {
 		return errHubUnavailable
 	}
+	if len(raw) == 0 && op != "next" {
+		// Only an idle receive has nothing to say. Every other operation
+		// confirms a committed write in its body. A hub that stopped before
+		// answering must not look like a granted lease or a stored receipt.
+		return fmt.Errorf("%w (empty reply)", errHubUnavailable)
+	}
 	if reply != nil && len(raw) > 0 {
 		if err = json.Unmarshal(raw, reply); err != nil {
 			return errors.New("invalid hub response")

@@ -90,8 +90,10 @@ func (r *releaseRun) restoreRoute(ctx context.Context, to slotIdentity, preview 
 // Preserve the rest of the object exactly as it is. Updating through our
 // bootstrap field manager lets a future apply reclaim these fields safely.
 func (t traffic) replaceField(ctx context.Context, live *unstructured.Unstructured, path string, value any) error {
+	// A stale read must surface as 409 Conflict so callers can read again.
+	// A failed test operation returns 422 and is never retried.
 	patch, err := json.Marshal([]map[string]any{
-		{"op": "test", "path": "/metadata/resourceVersion", "value": live.GetResourceVersion()},
+		{"op": "replace", "path": "/metadata/resourceVersion", "value": live.GetResourceVersion()},
 		{"op": "replace", "path": path, "value": value},
 	})
 	if err != nil {

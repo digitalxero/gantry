@@ -1,7 +1,9 @@
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+    # Skip the duplicate branch pipeline, but never on the default branch: a
+    # merge request that uses it as the source must not switch releases off.
+    - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
       when: never
     - if: '$CI_COMMIT_BRANCH'
 
@@ -142,7 +144,8 @@ distribution:check:
   script:
     - python3 .repo-policy/publish.py rehearse
   artifacts:
-    expire_in: 1 day
+    # The release job compares against this rehearsal, also on a later retry.
+    expire_in: 7 days
     paths: [dist/release/trial/]
 
 .install:
