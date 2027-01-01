@@ -1,9 +1,9 @@
 # Website analytics
 
-Analytics is **disabled** by default. After creating the shared hosted GoatCounter
-account for the four Digitalxero websites, change only `accountCode` in
-[`site/analytics.json`](analytics.json) from `""` to the account's public code.
-Use that same code on all four sites. No API token or secret is needed.
+Analytics is **enabled** on the production website using the shared hosted
+GoatCounter account `digitalxero` at <https://digitalxero.goatcounter.com/>.
+The public account code is configured in [`site/analytics.json`](analytics.json).
+Use that same code on all four Digitalxero sites. No API token or secret is needed.
 Rebuild the site normally (`task site`); the Pages build adds the first-party
 `analytics.js` script, a footer privacy note, and a CSP `connect-src` permission
 for exactly `https://<code>.goatcounter.com/count`. Setting the code back to `""`
